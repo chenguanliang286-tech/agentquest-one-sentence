@@ -1,0 +1,24 @@
+{
+  "name": "nova-holo",
+  "version": "1.0.0",
+  "description": "NOVA 星闪卡坊 · 全息拆包抽卡页（基于 MIT 开源项目 prism-holo-pack）",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "generate-assets": "node scripts/generate-assets.mjs"
+  },
+  "keywords": [
+    "interactive-design",
+    "css-3d",
+    "holographic-card",
+    "web-audio-api",
+    "tactile-ui",
+    "zero-dependency",
+    "sdf-raymarching"
+  ],
+  "author": "NOVA 星闪卡坊",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
