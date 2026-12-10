@@ -6,6 +6,7 @@ import { getState, updatePet, defById, SCENE_CAP, sceneCount } from './nova-stor
 import {
   roomWall, roomFloorProps, roomFront, gardenSky, gardenMountains, gardenHills, gardenMeadow, gardenFront, eggSvg,
 } from './nova-art.js';
+import { createGlow } from './nova-gl.js';
 
 const W = 1600;
 const H = 1000;
@@ -13,6 +14,12 @@ const Z_MAX = 3.2;
 const WINDOW_Z = 9.55;
 const GARDEN_FAR = -7;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const GL_KEY = 'nova-gl-on';
+let glow = null;
+let glOn = true;
+try {
+  glOn = localStorage.getItem(GL_KEY) !== '0';
+} catch {}
 
 const SCENES = {
   room: {
@@ -121,6 +128,9 @@ function build() {
       <div><strong id="hudTitle"></strong><span id="hudCount"></span></div>
     </div>
     <p class="hud-hint" id="hudHint"></p>
+    <button type="button" class="hud-gl" id="glToggle" aria-pressed="true" hidden>
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 2 11.8 8.2 18 10 11.8 11.8 10 18 8.2 11.8 2 10 8.2 8.2Z" fill="currentColor"/></svg><span>光效</span>
+    </button>
     <div class="hud-zoom">
       <button type="button" data-zoom="-1" aria-label="缩小">−</button>
       <button type="button" data-zoom="1" aria-label="放大">+</button>
@@ -130,6 +140,30 @@ function build() {
       <div><strong>这里还空着</strong><span>去收藏夹，用同名卡和孵化蛋合成第一只 Q 版角色。</span></div>
       <a class="nova-btn" href="#collection">去收藏夹</a>
     </div>`;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'home-gl';
+  canvas.setAttribute('aria-hidden', 'true');
+  root.append(canvas);
+  glow = createGlow(canvas);
+  if (glow) {
+    const btn = hud.querySelector('#glToggle');
+    btn.hidden = false;
+    const apply = () => {
+      btn.setAttribute('aria-pressed', String(glOn));
+      root.classList.toggle('gl-on', glOn);
+      canvas.style.display = glOn ? '' : 'none';
+    };
+    btn.addEventListener('click', () => {
+      glOn = !glOn;
+      try {
+        localStorage.setItem(GL_KEY, glOn ? '1' : '0');
+      } catch {}
+      apply();
+    });
+    apply();
+  } else {
+    canvas.remove();
+  }
   root.append(hud);
 
   menu = document.createElement('div');
@@ -181,6 +215,51 @@ function render() {
     }
   }
   if (!menu.hidden && menu._pet) placeMenu(menu._pet);
+  if (glow && glOn) drawGlow();
+}
+
+// 世界坐标 → 屏幕坐标（与 render 中该深度图层的变换一致），第三项是该层缩放
+function proj(key, d, x, y) {
+  const c = cams[key];
+  const F = fit * (d / Math.max(0.05, d - c.z));
+  const par = reduced ? 0 : 26 * (10 / d - 0.6);
+  return [innerWidth / 2 + (x - c.cx) * F - mouse.x * par, innerHeight / 2 + (y - c.cy) * F - mouse.y * par * 0.5, F];
+}
+
+function drawGlow() {
+  const roomVis = sceneEls.room.el.style.visibility !== 'hidden';
+  const gEl = sceneEls.garden.el;
+  const gardenW = gEl.style.visibility === 'hidden' ? 0 : Number(gEl.style.opacity || 1);
+  const [wx, wy, wF] = proj('room', 10, 800, 356);
+  const [px, py, pF] = proj('room', 8, 800, 835);
+  const [lx, ly, lF] = proj('room', 8, 1475, 325);
+  const [qx, qy] = proj('room', 8, 1475, 772);
+  const [mx, my, mF] = proj('garden', 40, 1210, 170);
+  const [sx, sy, sF] = proj('garden', 40, 560, 650);
+  const [, hy] = proj('garden', 22, 0, 740);
+  const [ox, oy, oF] = proj('garden', 7, 1240, 880);
+  const lan = [[290, 538], [360, 532], [400, 520]].map(([x, y]) => {
+    const [a, b, F] = proj('garden', 7, x, y);
+    return [a, b, 40 * F];
+  });
+  const zr = cams.room.z;
+  glow.draw({
+    frozen: reduced,
+    roomW: roomVis ? 1 : 0,
+    gardenW,
+    flash: clamp((zr - 7) / 2.5, 0, 1) ** 2 * (1 - gardenW * 0.6),
+    win: [wx, wy, 178 * wF],
+    patch: [px, py, 250 * pF, 58 * pF],
+    lamp: [lx, ly, 95 * lF],
+    lampPool: [qx, qy, 150 * lF, 30 * lF],
+    dust: 52 * pF,
+    moon: [mx, my, 46 * mF],
+    sun: [sx, sy, 380 * sF],
+    horizon: hy,
+    pond: [ox, oy, 205 * oF, 44 * oF],
+    lan,
+    fly: 110 * oF,
+  });
 }
 
 function loop() {
