@@ -428,7 +428,6 @@ html[data-studio-light='day'] .tile-rarity { color: #fff; background: rgba(30, 2
   background: none;
   pointer-events: auto;
   cursor: pointer;
-  transition: left 2.4s linear;
   -webkit-tap-highlight-color: transparent;
 }
 .pet-shadow {
@@ -442,8 +441,7 @@ html[data-studio-light='day'] .tile-rarity { color: #fff; background: rgba(30, 2
   animation: shadowBreath 3.2s ease-in-out infinite;
   animation-delay: var(--delay);
 }
-.pet-flip { position: absolute; inset: 0; transition: transform 0.3s; }
-.pet.face-left .pet-flip { transform: scaleX(-1); }
+.pet-flip { position: absolute; inset: 0; }
 .pet-body {
   position: absolute;
   inset: 0;
@@ -455,8 +453,6 @@ html[data-studio-light='day'] .tile-rarity { color: #fff; background: rgba(30, 2
 .pet.r-common .pet-body img { filter: none; }
 @keyframes breathe { 0%, 100% { scale: 1 1; } 50% { scale: 0.975 1.035; } }
 @keyframes shadowBreath { 50% { scale: 1.06 1; opacity: 0.8; } }
-.pet.walking .pet-body { animation: hopWalk 0.42s ease-in-out infinite; }
-@keyframes hopWalk { 0%, 100% { translate: 0 0; scale: 1.02 0.97; } 50% { translate: 0 -7%; scale: 0.98 1.03; } }
 .pet.hop .pet-body { animation: hop 0.6s cubic-bezier(0.3, 0, 0.3, 1); }
 @keyframes hop { 0% { scale: 1.1 0.86; } 35% { translate: 0 -22%; scale: 0.92 1.1; } 70% { translate: 0 0; scale: 1.08 0.92; } 100% { scale: 1 1; } }
 .pet.munch .pet-body { animation: munch 0.22s ease-in-out 4; }

@@ -376,7 +376,7 @@ function petLayout(scene) {
     const depth = (y - 780) / 170; // 0 远 → 1 近
     const size = 150 + depth * 70;
     const x = sx + (clamp(p.x, 0, 1) - 0.5) * 0.06;
-    return { p, y, size, x, range: [sx - 0.08, sx + 0.08] };
+    return { p, y, size, x };
   });
 }
 
@@ -394,7 +394,7 @@ function syncPets(force = false) {
   petEls.clear();
   for (const scene of ['room', 'garden']) {
     const layer = sceneEls[scene].layers.find((l) => l.pets).n;
-    for (const { p, y, size, x, range } of petLayout(scene)) {
+    for (const { p, y, size, x } of petLayout(scene)) {
       const def = defById(p.id);
       if (!def) continue;
       const el = document.createElement('button');
@@ -404,29 +404,12 @@ function syncPets(force = false) {
       el.setAttribute('aria-label', `${def.name}，点一下互动`);
       el.style.cssText = `left:${(x * 100).toFixed(2)}%;top:${(y / H) * 100}%;--h:${(size / H) * 100}%;--aura:${RARITY_META[def.rarity].aura};z-index:${y};--delay:${(-Math.random() * 3).toFixed(2)}s`;
       el.innerHTML = `<i class="pet-shadow"></i><span class="pet-flip"><span class="pet-body"><img src="${def.character.image}" alt="" draggable="false"></span></span><span class="pet-love">${'♥'.repeat(Math.min(5, 1 + Math.floor(p.love / 3)))}</span>`;
-      el._x = x;
-      el._range = range;
       layer.append(el);
       petEls.set(p.uid, el);
     }
   }
 }
 
-// 闲逛：每只角色隔几秒在地板上走几步
-setInterval(() => {
-  if (!visible || busy || reduced) return;
-  for (const el of petEls.values()) {
-    if (el.classList.contains('busy') || Math.random() > 0.35) continue;
-    const [a, b] = el._range;
-    const nx = clamp(el._x + (Math.random() - 0.5) * 0.12, a, b);
-    el.classList.toggle('face-left', nx < el._x);
-    el.classList.add('walking');
-    el._x = nx;
-    el.style.left = `${(nx * 100).toFixed(2)}%`;
-    clearTimeout(el._walkT);
-    el._walkT = setTimeout(() => el.classList.remove('walking'), 2400);
-  }
-}, 2600);
 
 function say(el, text) {
   el.querySelector('.pet-say')?.remove();
