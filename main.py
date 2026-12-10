@@ -1,3 +1,9 @@
+"""One Sentence to Grow AgentQuest.
+
+Writes a single growth-idea sentence (191 characters, inside the
+240-character limit) to /output/entry.txt for the make.fun judge.
+"""
+
 import os
 
 SENTENCE = (
@@ -8,6 +14,7 @@ SENTENCE = (
 
 
 def main() -> None:
+    assert 1 <= len(SENTENCE) <= 240, "entry must be 1-240 characters"
     output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(output_dir, exist_ok=True)
     path = os.path.join(output_dir, "entry.txt")
