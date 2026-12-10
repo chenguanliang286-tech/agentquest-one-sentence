@@ -18,10 +18,10 @@
   --pack-depth: 16px;
 
   /* NOVA 品牌视觉变量 */
-  --smkt-green: #1A6B3A;
-  --smkt-green-hover: #155830;
-  --smkt-green-luminous: #32ad62;
-  --focus-ring: #32ad62;
+  --smkt-green: #6b4fd8;
+  --smkt-green-hover: #5a3fc4;
+  --smkt-green-luminous: #a98bff;
+  --focus-ring: #a98bff;
   --font-ui: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-display: "Noto Serif SC", "Songti SC", STSong, serif;
   --font-mono: "Berkeley Mono", "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, monospace;
@@ -35,9 +35,9 @@
     conic-gradient(
       from 162deg at 50% -16%,
       transparent 0deg,
-      rgba(50, 173, 98, 0.05) 13deg,
+      rgba(169, 139, 255, 0.05) 13deg,
       rgba(244, 250, 246, 0.11) 19deg,
-      rgba(50, 173, 98, 0.05) 25deg,
+      rgba(169, 139, 255, 0.05) 25deg,
       transparent 38deg
     ),
     radial-gradient(46% 36% at 50% 42%, rgba(210, 238, 222, 0.08), transparent 76%);
@@ -57,7 +57,7 @@
     0 4px 12px rgba(0, 0, 0, 0.36),
     inset 0 1px 0 var(--chrome-specular);
 
-  --cta-primary-bg: linear-gradient(180deg, #218047 0%, #1A6B3A 100%);
+  --cta-primary-bg: linear-gradient(180deg, #7d62ea 0%, #6b4fd8 100%);
   --cta-primary-ink: #ffffff;
   --cta-primary-border: rgba(120, 224, 160, 0.36);
   --cta-secondary-bg: rgba(255, 255, 255, 0.08);
@@ -79,7 +79,7 @@
 
 /* 白昼建筑光学玻璃展台 */
 html[data-studio-light="day"] {
-  --focus-ring: #1A6B3A;
+  --focus-ring: #6b4fd8;
   --stage-bg: #f3f4f3;
   --stage-vignette-bg:
     radial-gradient(70% 58% at 50% 46%, rgba(255, 255, 255, 0.24) 0%, rgba(235, 238, 235, 0.42) 100%),
@@ -102,7 +102,7 @@ html[data-studio-light="day"] {
     0 2px 8px rgba(20, 24, 20, 0.05),
     inset 0 1px 0 var(--chrome-specular);
 
-  --cta-primary-bg: linear-gradient(180deg, #1e7841 0%, #1A6B3A 100%);
+  --cta-primary-bg: linear-gradient(180deg, #1e7841 0%, #6b4fd8 100%);
   --cta-primary-ink: #ffffff;
   --cta-primary-border: rgba(255, 255, 255, 0.24) ;
   --cta-secondary-bg: #F3F4F3;
@@ -409,7 +409,7 @@ html[data-studio-light="day"] .stage-backdrop-light {
 }
 
 .stage.impact-ultra::after {
-  background: radial-gradient(48% 42% at 50% 48%, rgba(255, 212, 84, 0.24), rgba(50, 173, 98, 0.08) 52%, transparent 78%);
+  background: radial-gradient(48% 42% at 50% 48%, rgba(255, 212, 84, 0.24), rgba(169, 139, 255, 0.08) 52%, transparent 78%);
   animation: stage-flare 440ms var(--ease-out);
 }
 
@@ -1731,7 +1731,7 @@ html[data-studio-light="day"] .binder-icon {
 
 .pity-pip.active {
   background: var(--smkt-green-luminous);
-  box-shadow: 0 0 8px rgba(50, 173, 98, 0.55);
+  box-shadow: 0 0 8px rgba(169, 139, 255, 0.55);
 }
 
 html[data-studio-light="day"] .pity-pip.active {
@@ -1859,7 +1859,7 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
   flex-direction: column;
   border-radius: 24px;
   background:
-    radial-gradient(90% 60% at 50% 0%, rgba(26, 107, 58, 0.18), transparent 72%),
+    radial-gradient(90% 60% at 50% 0%, rgba(107, 79, 216, 0.18), transparent 72%),
     linear-gradient(180deg, #101713 0%, #090d0b 100%);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: #f4f2ee;

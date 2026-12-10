@@ -8,8 +8,9 @@
   <meta property="og:description" content="纯原生网页全息拆包交互实验：镀铝封口物理撕裂、实时合成声效、3D 角色渲染与 12 卡典藏图鉴。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2314162a'/><path d='M16 4 19.2 12.8 28 16 19.2 19.2 16 28 12.8 19.2 4 16 12.8 12.8Z' fill='%23b78bff'/></svg>">
   <title>NOVA 星闪卡坊 · 全息拆包台</title>
-  <meta name="claude:search" content="NOVA 星闪卡坊：一个网页抽卡拆包游戏。按住封口拖动撕开铝箔卡包，翻开 5 张全息闪卡，收集 12 张角色卡进典藏图鉴。暗色与白昼两种舞台光效，带实时合成音效，类似集换式卡牌开包、扭蛋、盲盒抽卡。">
+  <meta name="claude:search" content="NOVA 星闪卡坊：网页抽卡与养成小游戏。撕开铝箔卡包翻出全息闪卡，在收藏夹用重复卡和孵化蛋合成 Q 版角色，再把它们养在 2.5D 的黄昏小屋和星光花园里，可以缩放场景、点窗户穿到室外、摸摸和喂食角色。类似集换式卡牌开包、扭蛋、桌面宠物养成。">
   <link rel="stylesheet" href="src/styles.css">
+  <link rel="stylesheet" href="src/nova.css">
 </head>
 <body>
   <h1 class="sr-only">NOVA 星闪卡坊 · 全息拆包体验台</h1>
@@ -170,13 +171,13 @@
     <p class="gesture-hint" id="gestureHint">按住封口横向拖动撕开 · 可先摇包透视稀有度</p>
 
     <footer class="console-dock" id="controlConsole" aria-label="抽卡与图鉴控制台">
-      <button class="console-item binder-trigger" id="binderBtn" type="button" aria-haspopup="dialog" aria-controls="binderModal">
+      <button class="console-item binder-trigger" id="binderBtn" type="button">
         <svg class="binder-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
           <rect x="3" y="2.5" width="14" height="15" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
           <path d="M6.8 2.5v15M10.2 7.2h3.8M10.2 10.4h2.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
         </svg>
         <span class="console-meta">
-          <span class="console-kicker">典藏册</span>
+          <span class="console-kicker">收藏夹</span>
           <strong class="console-val" id="binderCount">0 / 12</strong>
         </span>
         <i class="binder-bar" aria-hidden="true"><i id="binderFill"></i></i>
@@ -237,5 +238,6 @@
   <p class="sr-only" id="liveStatus" aria-live="polite"></p>
 
   <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/nova-views.js"></script>
 </body>
 </html>

@@ -1540,7 +1540,7 @@ function closeBinder() {
 binderBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   dismissShowcaseCard();
-  openBinder();
+  location.hash = 'collection';
 });
 
 closeBinderBtn.addEventListener('click', () => {
@@ -1732,6 +1732,7 @@ function triggerPackBurst() {
   luckArmed = false;
   saveBinderState();
   updateHud();
+  window.dispatchEvent(new CustomEvent('nova:pack-opened', { detail: { maxRank: currentPackRoll.maxRank } }));
 
   tearState.p.x = tearState.p.to = 1;
   updateTearClips(1);
