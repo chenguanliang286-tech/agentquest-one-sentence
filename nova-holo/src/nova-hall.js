@@ -69,8 +69,13 @@ let visible = false;
 let raf = 0;
 let pos = 0;
 let target = 0;
-let vel = 0;
+let vel = 0; // 给弧形倾斜用的归一化速度
+let speed = 0; // 卡片/秒
 let dragging = false;
+let gliding = false;
+const glide = { x0: 0, v0: 0, to: 0, w: 7, t0: 0 };
+let samples = [];
+let insp = null; // 检视中的卡片状态
 let dragMoved = false;
 let morph = 0; // 0 = 弧形，1 = 聚光
 let morphTarget = 0;
@@ -113,6 +118,15 @@ function build() {
     <div class="hall-stage" id="hallStage" tabindex="0" aria-label="卡片展示，左右拖动或用方向键切换">
       <div class="hall-world" id="hallWorld"></div>
       <div class="hall-info" id="hallInfo" aria-live="polite"></div>
+    </div>
+    <div class="hall-inspect" id="hallInspect" hidden>
+      <div class="ins-wrap">
+        <div class="ins-card" tabindex="0" role="button">
+          <div class="ins-face ins-front"></div>
+          <div class="ins-face ins-back"></div>
+        </div>
+      </div>
+      <p class="ins-hint">点卡片翻面 · 在卡上拖动看光泽 · 点空白处返回</p>
     </div>`;
   document.body.append(root);
   world = root.querySelector('#hallWorld');
@@ -145,17 +159,59 @@ function build() {
   refresh();
 }
 
-/* ---------- 交互 ---------- */
-function step(delta) {
-  target = Math.round(target) + delta;
+/* ---------- 轮盘运动 ----------
+   松手后按临界阻尼弹簧的解析解滑行：x(t) = to + (A + B·t)·e^(−ωt)。
+   甩得越快，预测落点越远（落点 ≈ 当前位置 + 速度 / ω），再取整到最近的卡片，
+   于是卡片会像轮盘一样一路减速、最后稳稳停在某张卡上。 */
+const GLIDE_W = 2.4; // 惯性滑行：越小滑得越远、停得越慢
+const SNAP_W = 7; // 点按 / 方向键：干脆一点
+
+function glideTo(to, v0, w) {
+  glide.x0 = pos;
+  glide.v0 = v0;
+  glide.to = to;
+  glide.w = w;
+  glide.t0 = performance.now();
+  target = to;
+  gliding = true;
   wake();
 }
+
+function glideSample(now) {
+  const t = (now - glide.t0) / 1000;
+  const { x0, v0, to, w } = glide;
+  const A = x0 - to;
+  const B = v0 + w * A;
+  const e = Math.exp(-w * t);
+  return { x: to + (A + B * t) * e, v: (B - w * (A + B * t)) * e };
+}
+
+function step(delta) {
+  const base = gliding ? glide.to : Math.round(pos);
+  glideTo(base + delta, speed, SNAP_W);
+}
 function select(i) {
-  const cur = ((pos % N) + N) % N;
+  const base = gliding ? glide.to : Math.round(pos);
+  const cur = ((base % N) + N) % N;
   let diff = (((i - cur) % N) + N) % N;
   if (diff > N / 2) diff -= N;
-  target = pos + diff;
-  wake();
+  glideTo(base + diff, speed, SNAP_W);
+}
+
+function release() {
+  // 用最近 100ms 的位移估算甩出去的速度
+  const now = performance.now();
+  samples = samples.filter((p) => now - p.t < 100);
+  let v = 0;
+  if (samples.length > 1) {
+    const f = samples[0];
+    const l = samples[samples.length - 1];
+    if (l.t - f.t > 8) v = ((l.x - f.x) / (l.t - f.t)) * 1000;
+  }
+  v = clamp(v, -40, 40);
+  samples = [];
+  if (Math.abs(v) < 0.4) glideTo(Math.round(pos), v, SNAP_W);
+  else glideTo(Math.round(pos + v / GLIDE_W), v, GLIDE_W);
 }
 
 function toggleMorph() {
@@ -174,12 +230,15 @@ function bind() {
   const stage = root.querySelector('#hallStage');
   let startX = 0;
   let base = 0;
+  const pxPerCard = () => scale * lerp(230, 270, morph);
   stage.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.hall-info button')) return;
     dragging = true;
     dragMoved = false;
+    gliding = false; // 手按住：轮盘立刻停住
     startX = e.clientX;
     base = pos;
+    samples = [{ t: performance.now(), x: pos }];
     stage._pid = e.pointerId;
   });
   stage.addEventListener('pointermove', (e) => {
@@ -192,42 +251,54 @@ function bind() {
       } catch {}
     }
     if (!dragMoved) return;
-    const next = base - dx / (scale * lerp(230, 270, morph));
-    vel = clamp((next - pos) * 10, -1, 1);
-    pos = target = next;
+    pos = base - dx / pxPerCard();
+    samples.push({ t: performance.now(), x: pos });
+    if (samples.length > 12) samples.shift();
     wake();
   });
   const end = () => {
     if (!dragging) return;
     dragging = false;
-    target = Math.round(pos);
+    if (dragMoved) release();
+    else if (!gliding) glideTo(Math.round(pos), 0, SNAP_W);
     setTimeout(() => (dragMoved = false), 40);
-    wake();
   };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
   stage.addEventListener('click', (e) => {
     if (dragMoved) return;
     const c = e.target.closest('.hall-card');
-    if (c) select(Number(c.dataset.i));
+    if (!c) return;
+    const i = Number(c.dataset.i);
+    select(i);
+    openInspect(i);
   });
   stage.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') step(-1);
     else if (e.key === 'ArrowRight') step(1);
+    else if (e.key === 'Enter') openInspect(nearestIdx());
     else return;
     e.preventDefault();
   });
+  // 触控板横向滑动：当作一次拖拽，停手 90ms 后按速度惯性滑行
   stage.addEventListener(
     'wheel',
     (e) => {
-      if (Math.abs(e.deltaX) < Math.abs(e.deltaY) || Math.abs(e.deltaX) < 4) return;
+      if (Math.abs(e.deltaX) < Math.abs(e.deltaY) || Math.abs(e.deltaX) < 2) return;
       e.preventDefault();
-      target += e.deltaX / 400;
+      if (!stage._wheeling) {
+        stage._wheeling = true;
+        gliding = false;
+        samples = [];
+      }
+      pos += e.deltaX / pxPerCard();
+      samples.push({ t: performance.now(), x: pos });
+      if (samples.length > 12) samples.shift();
       clearTimeout(stage._wt);
       stage._wt = setTimeout(() => {
-        target = Math.round(target);
-        wake();
-      }, 120);
+        stage._wheeling = false;
+        release();
+      }, 90);
       wake();
     },
     { passive: false },
@@ -244,6 +315,219 @@ function bind() {
   root.querySelector('#hallMorph').addEventListener('click', toggleMorph);
   root.querySelector('#hallTrial').addEventListener('click', () => onTrial());
   addEventListener('resize', () => visible && (measure(), wake()));
+  bindInspect();
+}
+
+/* ---------- 检视：放大、翻面、拖动倾斜 ---------- */
+const TILT_Y = 26; // 拖动最多左右转 26°，永远翻不到背面
+const TILT_X = 20;
+
+function faceFront(def, total) {
+  const locked = total === 0;
+  return `
+    <span class="ins-art" style="${locked ? '' : `background:${def.windowBg}`}">
+      <img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false">
+    </span>
+    <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
+    ${total ? `<span class="hc-count">×${total}</span>` : ''}
+    <span class="ins-plate">
+      <strong>${locked ? '？？？' : esc(def.name)}</strong>
+      <small>${locked ? '尚未收录' : esc(def.trait)}</small>
+    </span>
+    <span class="ins-foil"></span><span class="ins-glare"></span>`;
+}
+
+function faceBack(def, total) {
+  const locked = total === 0;
+  const { free } = cardStock(def.id);
+  const need = FUSE_NEED[def.rarity];
+  return `
+    <span class="ins-back-pattern"></span>
+    <span class="ins-emblem">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 61 39 94 50 61 61 50 94 39 61 6 50 39 39Z"/></svg>
+      <b>NOVA</b><em>COLLECTIBLE · ${esc(def.serial)}</em>
+    </span>
+    <span class="ins-sheet">
+      <span class="is-row"><strong>${locked ? '？？？' : esc(def.name)}</strong><span class="hi-chip r-${def.rarity}">${RARITY_CN[def.rarity]}</span></span>
+      <span class="is-trait">${locked ? '抽到这张卡后，这里会显示它的介绍。' : esc(def.trait)}</span>
+      <span class="is-grid">
+        <span><small>拥有</small><b>${total}</b></span>
+        <span><small>合成进度</small><b>${locked ? 0 : free}/${need}</b></span>
+        <span><small>编号</small><b>${esc(def.serial)}</b></span>
+      </span>
+    </span>
+    <span class="ins-glare"></span>`;
+}
+
+function inspectRect() {
+  const vw = innerWidth;
+  const vh = innerHeight;
+  let h = Math.min(vh * 0.64, 600);
+  let w = h * 0.78;
+  if (w > vw * 0.82) {
+    w = vw * 0.82;
+    h = w / 0.78;
+  }
+  return { cx: vw / 2, cy: vh / 2 + Math.min(30, vh * 0.03), w, h };
+}
+
+// 屏幕上的卡片位置（未旋转的中心与尺寸）
+function cardScreenRect(i) {
+  const c = cards[i];
+  const r = c.el.getBoundingClientRect();
+  return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: (c.lw || 300) * scale, h: (c.lh || 380) * scale, rot: c.lrot || 0 };
+}
+
+function openInspect(i) {
+  if (insp || !visible) return;
+  const def = CARD_POOL[i];
+  const { total } = cardStock(def.id);
+  const layer = root.querySelector('#hallInspect');
+  const wrap = layer.querySelector('.ins-wrap');
+  const card = layer.querySelector('.ins-card');
+  card.className = `ins-card r-${def.rarity}${total ? '' : ' locked'}`;
+  card.querySelector('.ins-front').innerHTML = faceFront(def, total);
+  card.querySelector('.ins-back').innerHTML = faceBack(def, total);
+  card.setAttribute('aria-label', `${total ? def.name : '未收录的卡'}，点一下翻面`);
+  const R = inspectRect();
+  Object.assign(wrap.style, { left: `${R.cx - R.w / 2}px`, top: `${R.cy - R.h / 2}px`, width: `${R.w}px`, height: `${R.h}px` });
+  insp = { i, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, t0: performance.now() };
+  layer.hidden = false;
+  root.classList.add('inspecting');
+  cards[i].el.classList.add('is-lifted');
+  const S = cardScreenRect(i);
+  wrap.animate(
+    [
+      { transform: `translate(${S.cx - R.cx}px, ${S.cy - R.cy}px) rotate(${S.rot}deg) scale(${S.w / R.w}, ${S.h / R.h})` },
+      { transform: 'none' },
+    ],
+    { duration: reduced ? 1 : 560, easing: 'cubic-bezier(.2,.85,.25,1)' },
+  );
+  layer.querySelector('.ins-hint').classList.remove('gone');
+  card.focus({ preventScroll: true });
+  wakeInspect();
+}
+
+function closeInspect() {
+  if (!insp || insp.closing) return;
+  insp.closing = true;
+  insp.flipped = false; // 退场时转回正面
+  const layer = root.querySelector('#hallInspect');
+  const wrap = layer.querySelector('.ins-wrap');
+  const R = inspectRect();
+  const S = cardScreenRect(insp.i);
+  root.classList.remove('inspecting');
+  const anim = wrap.animate(
+    [
+      { transform: 'none' },
+      { transform: `translate(${S.cx - R.cx}px, ${S.cy - R.cy}px) rotate(${S.rot}deg) scale(${S.w / R.w}, ${S.h / R.h})` },
+    ],
+    { duration: reduced ? 1 : 460, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' },
+  );
+  anim.onfinish = () => {
+    cards[insp.i].el.classList.remove('is-lifted');
+    layer.hidden = true;
+    anim.cancel();
+    insp = null;
+    root.querySelector('#hallStage').focus({ preventScroll: true });
+  };
+}
+
+function bindInspect() {
+  const layer = root.querySelector('#hallInspect');
+  const card = layer.querySelector('.ins-card');
+  card.addEventListener('pointerdown', (e) => {
+    if (!insp || insp.closing) return;
+    e.stopPropagation();
+    insp.drag = { x: e.clientX, y: e.clientY, moved: 0 };
+    try {
+      card.setPointerCapture(e.pointerId);
+    } catch {}
+  });
+  card.addEventListener('pointermove', (e) => {
+    if (!insp?.drag) return;
+    const dx = e.clientX - insp.drag.x;
+    const dy = e.clientY - insp.drag.y;
+    insp.drag.moved = Math.max(insp.drag.moved, Math.hypot(dx, dy));
+    // 柔性上限：拖得越远越难再转，最多 ±26° / ±20°
+    insp.ty = TILT_Y * Math.tanh(dx / 140);
+    insp.tx = -TILT_X * Math.tanh(dy / 160);
+    layer.querySelector('.ins-hint').classList.add('gone');
+  });
+  const up = () => {
+    if (!insp?.drag) return;
+    const tap = insp.drag.moved < 7;
+    insp.drag = null;
+    insp.tx = 0;
+    insp.ty = 0;
+    if (tap) {
+      insp.flipped = !insp.flipped; // 只有点击才能翻面
+      layer.querySelector('.ins-hint').classList.add('gone');
+    }
+  };
+  card.addEventListener('pointerup', up);
+  card.addEventListener('pointercancel', up);
+  card.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (insp) insp.flipped = !insp.flipped;
+    }
+  });
+  // 点卡片以外的地方：退出检视
+  layer.addEventListener('click', (e) => {
+    if (!e.target.closest('.ins-card')) closeInspect();
+  });
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && insp) closeInspect();
+  });
+}
+
+let inspRaf = 0;
+let inspLast = 0;
+function wakeInspect() {
+  if (!inspRaf) {
+    inspLast = performance.now();
+    inspRaf = requestAnimationFrame(inspectFrame);
+  }
+}
+
+function inspectFrame(now) {
+  inspRaf = 0;
+  if (!insp) return;
+  const dt = Math.min(0.033, (now - inspLast) / 1000);
+  inspLast = now;
+  const card = root.querySelector('#hallInspect .ins-card');
+  // 翻面：略带回弹的弹簧
+  const goal = insp.flipped ? 180 : 0;
+  const acc = 130 * (goal - insp.base) - 15 * insp.baseV;
+  insp.baseV += acc * dt;
+  insp.base += insp.baseV * dt;
+  // 倾斜：没拖动时轻轻呼吸般摆动
+  const idle = insp.drag || reduced ? 0 : 1;
+  const t = (now - insp.t0) / 1000;
+  const wantY = insp.ty + idle * Math.sin(t * 0.9) * 4;
+  const wantX = insp.tx + idle * Math.sin(t * 0.7 + 1) * 2.5;
+  const ay = 170 * (wantY - insp.gy) - 22 * insp.tvy;
+  const ax = 170 * (wantX - insp.gx) - 22 * insp.tvx;
+  insp.tvy += ay * dt;
+  insp.tvx += ax * dt;
+  insp.gy += insp.tvy * dt;
+  insp.gx += insp.tvx * dt;
+  const ry = insp.base + insp.gy;
+  const rx = insp.gx;
+  card.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+  // 高光：随角度扫过卡面，翻转越快越亮
+  const spin = Math.min(1, Math.abs(insp.baseV) / 500);
+  const front = ry; // 正面可见约 −90° ~ 90°
+  const back = ry - 180;
+  const light = (a) => clamp(0.18 + Math.abs(a) / 45 + Math.abs(rx) / 40 + spin * 0.9, 0, 1);
+  card.style.setProperty('--fx', `${(50 - front * 2.2).toFixed(1)}%`);
+  card.style.setProperty('--bx', `${(50 - back * 2.2).toFixed(1)}%`);
+  card.style.setProperty('--gy', `${(50 + rx * 2.5).toFixed(1)}%`);
+  card.style.setProperty('--fa', light(front).toFixed(3));
+  card.style.setProperty('--ba', light(back).toFixed(3));
+  card.style.setProperty('--foil', `${(50 + front * 3 + rx * 2).toFixed(1)}%`);
+  inspRaf = requestAnimationFrame(inspectFrame);
 }
 
 /* ---------- 布局与绘制 ---------- */
@@ -273,6 +557,9 @@ function paint() {
     const h = lerp(a.h, s.h, t);
     const f = lerp(a.f, s.f, t);
     const c = cards[i];
+    c.lw = w;
+    c.lh = h;
+    c.lrot = lerp(a.rot, s.rot, t);
     const st = c.el.style;
     st.width = `${w.toFixed(1)}px`;
     st.height = `${h.toFixed(1)}px`;
@@ -355,19 +642,30 @@ export function refresh() {
 function frame(now) {
   raf = 0;
   if (!visible) return;
-  if (!dragging) {
-    const prev = pos;
-    pos += (target - pos) * (reduced ? 1 : 0.14);
-    if (Math.abs(target - pos) < 0.0005) pos = target;
-    vel = clamp((pos - prev) * 14, -1, 1);
+  if (gliding) {
+    if (reduced) glide.t0 = -1e9;
+    const g = glideSample(now);
+    pos = g.x;
+    speed = g.v;
+    if (Math.abs(g.x - glide.to) < 0.0004 && Math.abs(g.v) < 0.01) {
+      pos = glide.to;
+      speed = 0;
+      gliding = false;
+    }
+  } else if (!dragging) speed = 0;
+  if (dragging && samples.length > 1) {
+    const a = samples[samples.length - 2];
+    const b = samples[samples.length - 1];
+    speed = b.t > a.t ? ((b.x - a.x) / (b.t - a.t)) * 1000 : speed;
   }
+  vel = clamp(speed * 0.09, -1, 1);
   if (morph !== morphTarget) {
     const k = reduced ? 1 : clamp((now - morphT0) / 1100);
     morph = lerp(morphFrom, morphTarget, k);
     if (k >= 1) morph = morphTarget;
   }
   paint();
-  const moving = dragging || pos !== target || morph !== morphTarget || Math.abs(vel) > 0.001;
+  const moving = dragging || gliding || morph !== morphTarget || Math.abs(vel) > 0.001;
   if (moving) raf = requestAnimationFrame(frame);
 }
 
@@ -384,7 +682,7 @@ export function initHall(opts) {
   root.querySelector('#hallMorph').classList.toggle('to-arc', morphTarget === 1);
   // 默认停在第一张已收录的卡上
   const first = CARD_POOL.findIndex((d) => cardStock(d.id).total > 0);
-  pos = target = first > 0 ? first : 0;
+  pos = target = glide.to = first > 0 ? first : 0;
 }
 
 export function showHall() {
@@ -398,6 +696,12 @@ export function showHall() {
 
 export function hideHall() {
   if (!root) return;
+  if (insp) {
+    cards[insp.i].el.classList.remove('is-lifted');
+    root.querySelector('#hallInspect').hidden = true;
+    root.classList.remove('inspecting');
+    insp = null;
+  }
   root.hidden = true;
   visible = false;
 }
