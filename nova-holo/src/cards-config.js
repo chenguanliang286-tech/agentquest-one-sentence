@@ -5,6 +5,8 @@
  * 1. 仅替换角色图：修改 `character.image` 指向你的透明 PNG/WebP；不需要表情绑定时设 `character.rigged = false`。
  * 3. 整幅插画当卡画：在卡片对象上增加 `cardArt: 'assets/cards/xxx.webp'`（竖版 2:3），插画铺满画窗，
  *    卡框、稀有度、闪膜和卡背照旧；`character.image` 仍是家园里的宠物形象。
+ *    `faceAt: { x, y }` 是人物脸在插画里的位置（0–1，左上为原点）：展馆检视时脸附近不加镭射和碎钻。
+ *    所有卡的卡背统一用 `assets/cards/back.webp`。
  * 2. 整张卡面直出：在卡片对象上增加 `fullArtImage: 'assets/your-card.png'`，保留全息闪膜、卡背悬念翻牌与厚度。
  */
 
@@ -198,7 +200,7 @@ export const CARD_POOL = [
   },
   {
     id: 'amethyst',
-    cardArt: 'assets/cards/amethyst.webp',
+    cardArt: 'assets/cards/amethyst.webp', faceAt: { x: 0.6, y: 0.2 },
     name: 'Facet',
     tag: 'CRYSTAL',
     trait: '紫晶折射 · Geode Prism',
@@ -224,7 +226,7 @@ export const CARD_POOL = [
   },
   {
     id: 'saturn',
-    cardArt: 'assets/cards/saturn.webp',
+    cardArt: 'assets/cards/saturn.webp', faceAt: { x: 0.42, y: 0.16 },
     name: 'Orbit',
     tag: 'COSMOS',
     trait: '星环巡游 · Celestial Ring',
@@ -251,7 +253,7 @@ export const CARD_POOL = [
   },
   {
     id: 'nebula',
-    cardArt: 'assets/cards/nebula.webp',
+    cardArt: 'assets/cards/nebula.webp', faceAt: { x: 0.5, y: 0.15 },
     name: 'Vortex',
     tag: 'NEBULA',
     trait: '星云坍缩 · Event Horizon',
@@ -277,7 +279,7 @@ export const CARD_POOL = [
   },
   {
     id: 'prismix',
-    cardArt: 'assets/cards/prismix.webp',
+    cardArt: 'assets/cards/prismix.webp', faceAt: { x: 0.53, y: 0.21 },
     name: 'Prismix',
     tag: 'ORIGIN',
     trait: '原初棱镜 · Genesis Spectrum',
@@ -302,7 +304,7 @@ export const CARD_POOL = [
   },
   {
     id: 'helios',
-    cardArt: 'assets/cards/helios.webp',
+    cardArt: 'assets/cards/helios.webp', faceAt: { x: 0.53, y: 0.2 },
     name: 'Helios',
     tag: 'SOLAR',
     trait: '曜金日冕 · Sovereign Corona',
@@ -327,7 +329,7 @@ export const CARD_POOL = [
   },
   {
     id: 'astral',
-    cardArt: 'assets/cards/astral.webp',
+    cardArt: 'assets/cards/astral.webp', faceAt: { x: 0.52, y: 0.15 },
     name: 'Astral',
     tag: 'RELIC',
     trait: '秘藏星骸 · Eternal Relic',

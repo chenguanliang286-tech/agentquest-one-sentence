@@ -1113,3 +1113,59 @@ html[data-studio-light='day'] .hall-card {
 .has-art .ly-figure { overflow: hidden; border-radius: var(--rin); }
 .has-art.locked :is(.hc-art, .ins-art, .pg-art, .ly-figure) img { opacity: 0; }
 .orb-card img.orb-art { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; object-position: 50% 28%; }
+
+/* ================= 实体收藏卡（所有卡同一种：薄卡 + 印刷外框，竖版 2:3） =================
+   外框材质按稀有度：普通哑光银、稀有蓝银拉丝、闪卡亮银（镭射在 WebGL 里）、超稀有烫金、秘藏黑框 + 金边。
+   名字和编号是烫金凸起字；整张卡有一层很淡的纸纹。卡背所有卡统一。 */
+.hall-card.r-common, .ins-card.r-common { --metal: linear-gradient(150deg, #bcbfc5, #a3a7ae 50%, #b4b7bd); }
+.hall-card.r-rare, .ins-card.r-rare {
+  --metal: repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 1px, transparent 1px 3px), linear-gradient(160deg, #bccadf, #8d9fbe 38%, #b0bdd4 62%, #8094b4); }
+.hall-card.r-holo, .ins-card.r-holo { --metal: linear-gradient(150deg, #dcdfe5, #b3b8c2 48%, #d0d3da 72%, #a9aeb8); }
+.hall-card.r-ultra, .ins-card.r-ultra { --metal: linear-gradient(150deg, #d4ad58, #edd492 32%, #b88d3c 62%, #dcbb68 85%, #a87f33); }
+.hall-card.r-secret, .ins-card.r-secret { --metal: linear-gradient(150deg, #23212a, #121117 55%, #1d1b23);
+  --rimw: calc(var(--bw, 0px) * 0.27); --rimc: linear-gradient(135deg, #8a6a2a, #e8cd86 40%, #b48a3a 66%, #f0d89a 82%, #7a5c22); }
+.hall-card:is(.r-common, .r-rare, .r-holo, .r-ultra, .r-secret), .ins-card:is(.r-common, .r-rare, .r-holo, .r-ultra, .r-secret) { --edge: #e9e4da; }
+.hall-card.r-secret, .ins-card.r-secret { --edge: #3a3532; }
+.r-holo .sl-rim, .r-ultra .sl-rim { display: none; }
+.r-secret .sl-rim { display: block; }
+.f-card .sl-ticks { display: none; }
+/* 外框内沿的倒角：亮边在左上、暗边在右下（只是很细的一圈） */
+.f-card :is(.hc-art, .ins-art) { box-shadow: inset 1px 1px 0 rgba(0,0,0,.35), inset -1px -1px 0 rgba(255,255,255,.18), 0 0 0 1px rgba(255,255,255,.22), 1px 1px 0 1px rgba(0,0,0,.12); }
+.r-secret.f-card :is(.hc-art, .ins-art) { box-shadow: inset 1px 1px 0 rgba(0,0,0,.5), 0 0 0 1px rgba(232,205,134,.55); }
+/* 编号：烫金字（框上） */
+.f-card .sl-cap { color: rgba(40, 36, 30, .62); }
+.f-card .sl-cap i:first-child { color: rgba(40, 36, 30, .78); }
+.r-secret.f-card .sl-cap, .r-secret.f-card .sl-cap i:first-child { color: rgba(232, 205, 134, .7); }
+.foil-text {
+  background: linear-gradient(172deg, #fff3c8 0%, #e9c672 28%, #b8873a 52%, #f4dc98 70%, #a57a2e 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .55)) drop-shadow(0 -0.5px 0 rgba(255, 248, 220, .35));
+}
+.f-card:not(.r-secret) .sl-cap b.foil-text { background-image: linear-gradient(172deg, #8a6420, #5a3e10 55%, #7a5718);
+  filter: drop-shadow(0 1px 0 rgba(255, 244, 205, .75)) drop-shadow(0 -0.5px 0 rgba(50, 32, 6, .5)); }
+.f-card .sl-cap { font-size: calc(var(--bw, 0px) * 0.6); }
+/* 名字栏：印在卡上的不透明名牌，细金线描边 */
+.f-card .ins-plate { border-radius: 10px; background: linear-gradient(180deg, rgba(22, 18, 44, .94), rgba(12, 10, 28, .96));
+  box-shadow: inset 0 0 0 1px rgba(232, 205, 134, .38), inset 0 1px 0 rgba(255, 255, 255, .08); padding: 10px 14px; }
+.f-card .ins-plate .plate-glass { display: none; }
+.f-card .ins-plate strong { letter-spacing: 0.03em; }
+.f-card .ins-plate small { color: rgba(236, 228, 210, .7); }
+/* 纸纹和细噪点：叠在整张卡最上面，很淡 */
+.hall-card.f-card::before, .ins-card.f-card .ins-face::before {
+  content: ''; position: absolute; inset: 0; z-index: 6; border-radius: inherit; pointer-events: none;
+  background: url(../assets/cards/paper.webp) 0 0 / 160px 160px; mix-blend-mode: soft-light; opacity: .32; }
+/* 卡背：统一卡背图铺满，信息用烫金小字印在下方空白处 */
+.ins-back-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.f-card .ins-back { background: #141634; }
+.f-card .ins-back .ins-sheet {
+  left: 15%; right: 15%; top: 65%; bottom: 12%; padding: 0; border-radius: 0; background: none; box-shadow: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0.9cqh; text-align: center; }
+.ins-back .ins-sheet strong { font: 700 clamp(15px, 5.6cqw, 22px)/1.1 Outfit, var(--font-ui); letter-spacing: .04em; }
+.ins-back .is-sub { font: 600 clamp(9px, 3cqw, 12px)/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .16em; color: rgba(232, 205, 134, .75); }
+.ins-back .is-trait { font-size: clamp(10px, 3.4cqw, 13px); line-height: 1.45; color: rgba(226, 222, 240, .72);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ins-back .is-grid { grid-template-columns: repeat(2, auto); gap: 4cqw; margin-top: .6cqh; }
+.ins-back .is-grid > span { padding: 0; background: none; justify-items: center; }
+.ins-back .is-grid small { font-size: clamp(9px, 2.8cqw, 11px); color: rgba(226, 222, 240, .55); }
+.ins-back .is-grid b { color: #ecd394; font-size: clamp(12px, 4cqw, 16px); }
+.ins-card.f-card.gl-on .ins-back .ins-glare { display: none; }
