@@ -118,7 +118,7 @@ const RCODE = { common: 'C', rare: 'R', holo: 'HR', ultra: 'UR', secret: 'SP' };
 const RCN = { common: '普通', rare: '稀有', holo: '闪卡', ultra: '超稀有', secret: '秘藏' };
 // 每种稀有度的默认配方：不是全镜面，哑光为主，局部才加粉钻 / 磨砂
 const RECIPE = {
-  common: { body: 0, foil: 0, dust: 0, pat: 'stars', tint: 'silver', film: 1 },
+  common: { body: 0, foil: 0, dust: 0, pat: 'stars', tint: 'silver', film: 0 },
   rare:   { body: 1, foil: 0, dust: 2, pat: 'band', tint: 'silver', film: 0 },
   holo:   { body: 0, foil: 1, dust: 1, pat: 'halo', tint: 'iri', film: 0 },
   ultra:  { body: 0, foil: 0, dust: 1, pat: 'stars', tint: 'gold', film: 0 },
@@ -140,7 +140,8 @@ uniform sampler2D uMap;
 uniform vec2 uSize; uniform vec4 uWin; uniform float uPx;
 uniform vec3 uTx, uTy, uN, uEye, uL1, uL2, uTint;
 uniform int uLayer, uBody, uFoil, uDust, uFilm, uLenMode;
-uniform sampler2D uLen;
+uniform sampler2D uLen, uEmb;
+uniform vec3 uK1, uK2; uniform float uRad, uEmbK;
 float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 vec2 h2(vec2 p){ float a = h1(p); return vec2(a, h1(p + a + 17.1)); }
 vec3 spectral(float w){ float x = clamp((w - 400.) / 300., 0., 1.);
@@ -152,6 +153,39 @@ vec3 grating(vec3 L, vec3 V, float phi, float d){
   for (int m = 1; m <= 2; m++) { float lam = d * along / float(m); c += spectral(lam) * (lam > 380. && lam < 720. ? 1. : 0.) / float(m); }
   return c * exp(-perp * perp / .03);
 }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(h1(i), h1(i + vec2(1., 0.)), f.x), mix(h1(i + vec2(0., 1.)), h1(i + 1.), f.x), f.y); }
+// 周围环境：天花板、左上一块大柔光箱、右上一条长灯条——光面反射的就是这些，所以转动时会有一整块亮面滑过
+vec3 env(vec3 r, float bl){
+  vec3 c = vec3(.05, .05, .06) + vec3(.2, .2, .22) * (1. - smoothstep(-.95, .15, r.y)) + vec3(.06, .05, .05) * (1. - smoothstep(-.3, .7, r.x));
+  for (int i = 0; i < 2; i++) {
+    vec3 k = i == 0 ? uK1 : uK2; vec3 a = normalize(cross(k, vec3(0., 1., 0.))), b = cross(a, k);
+    float x = dot(r, a), y = dot(r, b);
+    vec2 sz = i == 0 ? vec2(.34, .26) : vec2(.07, .5);
+    float m = (1. - smoothstep(sz.x - bl, sz.x + bl, abs(x))) * (1. - smoothstep(sz.y - bl, sz.y + bl, abs(y))) * step(0., dot(r, k));
+    c += m * (i == 0 ? vec3(9., 8.8, 8.4) : vec3(5.5, 5.8, 6.4));
+  }
+  return c;
+}
+float hgt(vec2 uv){ return uLayer >= 5 ? texture2D(uEmb, uv).r : texture2D(uMap, uv).b; }
+float rsd(vec2 p){ vec2 q = abs(p - uSize * .5) - (uSize * .5 - uRad); return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - uRad; }
+// 表面法线：压凸（角色 / 标志鼓起来）+ 膜面的橘皮细纹 + 卡边一圈倒角
+vec3 bumpN(vec2 px, float micro, bool bevel){
+  vec2 e = vec2(1.5, 0.) / uSize;
+  vec2 g = vec2(hgt(vUv + e.xy) - hgt(vUv - e.xy), hgt(vUv + e.yx) - hgt(vUv - e.yx)) / 3. * uEmbK;
+  // 橘皮纹：几组不同方向、不同疏密的波叠在一起，起伏柔和、没有格子感
+  vec2 t = -g;
+  for (int i = 0; i < 7; i++) { float fi = float(i); float a = fi * 2.399 + .3; vec2 d = vec2(cos(a), sin(a)); float f = .42 + .11 * fi;
+    t += d * cos(dot(px, d) * f + fi * 1.7 + sin(dot(px, d.yx) * .13) * 2.) * micro * .45; }
+  if (bevel) { float sd = rsd(px);
+    vec2 dir = normalize(vec2(rsd(px + vec2(.5, 0.)) - rsd(px - vec2(.5, 0.)), rsd(px + vec2(0., .5)) - rsd(px - vec2(0., .5))) + 1e-5);
+    t += dir * (1. - smoothstep(0., 2.6, -sd)) * .75; }
+  return normalize(uN + uTx * t.x + uTy * t.y);
+}
+float fresnel(vec3 n, vec3 v){ return .04 + .96 * pow(1. - max(dot(n, v), 0.), 5.); }
+// 压凸的明暗：朝主灯的一侧亮，背光一侧暗
+vec4 reliefShade(vec3 nb, float k){ float d = (dot(nb, uK1) - dot(uN, uK1)) * k;
+  return d > 0. ? vec4(vec3(d), d) : vec4(0., 0., 0., -d * 1.2); }
 vec3 tintOf(float seed){ return uTint.r < 0. ? mix(vec3(.9), spectral(410. + 280. * seed), .45) : uTint * (.9 + .2 * seed); }
 vec4 over(vec4 t, vec4 b){ return t + b * (1. - t.a); }
 vec4 lightP(vec3 c){ c = 1. - exp(-c); return vec4(c, max(max(c.r, c.g), c.b)); }
@@ -232,6 +266,12 @@ void main(){
     if (uDust == 2 || uDust == 3) { float a = pat * (.2 + .1 * grain); o = over(vec4(vec3(.93, .94, .98) * a, a), o); }
   }
   if (uLayer == 4 && uFilm == 1) { float a = .045 + .02 * grain; o = vec4(vec3(.95) * a, a); }
+  if (uLayer == 4) {
+    vec3 nb = bumpN(px, 0., false), nf = bumpN(px, uFilm == 0 ? .011 : .05, true);
+    o = over(o, reliefShade(nb, .9));
+    vec3 r = reflect(-V, nf);
+    spec += env(r, uFilm == 0 ? .04 : .3) * fresnel(nf, V) * (uFilm == 0 ? 1. : .45);
+  }
   // ───── 卡背 ─────
   if (uLayer >= 5) {
     spec = vec3(0.);
@@ -252,6 +292,16 @@ void main(){
         float c = max(dot(nl, Hh), 0.);
         spec += vec3(pow(c, 90.) * .22 + pow(c, 700.) * .55) * wl;
       } else spec += vec3(pow(nh, 5.) * .06 + .01) * wl; // 卡砖外框：哑光
+    }
+    { // 卡背也是实物：反射环境、压凸、卡边倒角
+      vec3 nb = bumpN(px, 0., false), nf = bumpN(px, uLayer == 5 ? .013 : .05, true);
+      vec3 r = reflect(-V, nf); float F = fresnel(nf, V);
+      if (uLayer == 5) { o = reliefShade(nb, 1.); spec += env(r, .05) * F * .9; }
+      else if (uLayer == 6) { float m = texture2D(uLen, vUv).a; o = reliefShade(nb, .8) * m;
+        spec += env(r, .4) * F * .3 + env(reflect(-V, nb), .02) * F * m * 1.1; }
+      else if (lens) { float ph = (u - .5) * 1.5; vec3 nl = normalize(uTx * sin(ph) + uN * cos(ph));
+        spec += env(reflect(-V, nl), .03) * fresnel(nl, V) * .9; }
+      else spec += env(r, .4) * F * .35;
     }
     if (lens) {
       vec2 ws = uWin.zw - uWin.xy; vec2 lp = (vec2(mix(px.x, (li + .5) * Pp, .45), px.y) - uWin.xy) / ws;
@@ -328,8 +378,10 @@ async function buildMap() {
     pg.fillStyle = gr; pg.fillRect(-W, -48, W * 2, 96); pg.restore();
   }
   cut(pg);
-  const a = hg.getImageData(0, 0, cw, ch).data, b = pg.getImageData(0, 0, cw, ch).data, out = new Uint8Array(cw * ch * 4);
-  for (let i = 0; i < out.length; i += 4) { out[i] = a[i + 3]; out[i + 1] = b[i + 3]; out[i + 3] = 255; }
+  // 压凸高度：角色轮廓微微鼓起（窄的模糊给边，宽的模糊给弧度）
+  const [ec, eg] = mk(); eg.filter = 'blur(2px)'; eg.globalAlpha = .55; eg.drawImage(img, ix, iy, iw, ih); eg.filter = 'blur(7px)'; eg.globalAlpha = .45; eg.drawImage(img, ix, iy, iw, ih);
+  const a = hg.getImageData(0, 0, cw, ch).data, b = pg.getImageData(0, 0, cw, ch).data, e = eg.getImageData(0, 0, cw, ch).data, out = new Uint8Array(cw * ch * 4);
+  for (let i = 0; i < out.length; i += 4) { out[i] = a[i + 3]; out[i + 1] = b[i + 3]; out[i + 2] = e[i + 3]; out[i + 3] = 255; }
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cw, ch, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
   await buildBack();
   mapReady = true; dirty = true;
@@ -340,10 +392,42 @@ const tex2 = gl.createTexture();
 gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex2);
 for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
 gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+const tex3 = gl.createTexture();
+gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex3);
+for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
 gl.activeTexture(gl.TEXTURE0);
+// 压凸高度图：画好的形状的透明度 → R 通道
+function uploadEmb(c) {
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, out = new Uint8Array(d.length);
+  for (let i = 0; i < d.length; i += 4) { out[i] = d[i + 3]; out[i + 3] = 255; }
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, c.width, c.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, out); gl.activeTexture(gl.TEXTURE0);
+}
+const hexMix = (h1, h2, t) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const a = p(h1), b = p(h2); return `rgb(${a.map((v, i) => Math.round(v * t + b[i] * (1 - t))).join(',')})`; };
+// 单片卡背的印刷：底色、细点、内框、星标、NOVA（用画布画，好和压凸对齐）
+function printBack(g, w, h, embOnly) {
+  const star = (x, y, r) => { g.beginPath(); const pts = [[50, 4], [61.5, 38.5], [96, 50], [61.5, 61.5], [50, 96], [38.5, 61.5], [4, 50], [38.5, 38.5]]; for (const [px, py] of pts) g.lineTo(x + (px - 50) / 46 * r, y + (py - 50) / 46 * r); g.closePath(); g.fill(); };
+  const sy = h / 2 - 28, ny = h / 2 + 34;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (!embOnly) {
+    const gr = g.createRadialGradient(w / 2, h * .42, 0, w / 2, h * .42, Math.hypot(w, h) * .5);
+    gr.addColorStop(0, hexMix(def.edgeColor, '#2b2560', .55)); gr.addColorStop(.75, '#15122e'); gr.addColorStop(1, '#15122e');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.14)';
+    for (let y = 0; y < h; y += 9) for (let x = (y / 9) % 2 ? 9 : 0; x < w; x += 18) { g.beginPath(); g.arc(x, y, 1.1, 0, 7); g.fill(); }
+    g.fillStyle = '#ffd27a'; star(w / 2, sy, 40);
+    g.fillStyle = '#fff'; g.font = '900 30px Outfit, system-ui, sans-serif'; g.letterSpacing = '6.6px'; g.fillText('NOVA', w / 2 + 3.3, ny);
+    g.globalAlpha = .7; g.font = '700 9px ui-monospace, monospace'; g.letterSpacing = '1.8px'; g.fillText('COLLECTIBLE CARD', w / 2 + 1, ny + 26); g.globalAlpha = 1; g.letterSpacing = '0px';
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(8, 8, w - 16, h - 16, 8); g.stroke();
+  } else { // 压凸：星标鼓成圆弧，字和内框压出一道棱
+    g.fillStyle = '#fff'; g.filter = 'blur(1px)'; g.globalAlpha = .5; star(w / 2, sy, 40); g.filter = 'blur(5px)'; star(w / 2, sy, 40);
+    g.filter = 'blur(.8px)'; g.globalAlpha = .9; g.font = '900 30px Outfit, system-ui, sans-serif'; g.letterSpacing = '6.6px'; g.fillText('NOVA', w / 2 + 3.3, ny); g.letterSpacing = '0px';
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.roundRect(8, 8, w - 16, h - 16, 8); g.stroke(); g.filter = 'none'; g.globalAlpha = 1;
+  }
+}
 function backHtml(n) {
   const logo = `<div class="bk-logo">${star}<b>NOVA</b><small>COLLECTIBLE CARD</small></div>`;
-  if (st.fmt === 'single') return `<div class="bk-print">${logo}</div>`;
+  if (st.fmt === 'single') return `<div class="bk-matte"><canvas class="bk-pc"></canvas></div>`;
   if (st.fmt === 'framed') return `<div class="bk-matte"><canvas class="bk-pat"></canvas></div>`;
   return `<div class="bk-ring"></div><div class="bk-stamp">No.${def.serial}</div>`;
 }
@@ -360,7 +444,15 @@ const loadImg = (src) => new Promise((r) => { const i = new Image(); i.onload = 
 async function buildBack() {
   const S = 2;
   const upload = (src) => { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.activeTexture(gl.TEXTURE0); };
+  const blank = document.createElement('canvas'); blank.width = blank.height = 1;
+  const mkc = () => { const c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d'); g.scale(S, S); return [c, g]; };
+  try { await document.fonts.ready; } catch {}
+  if (st.fmt === 'single') {
+    const shown = slab.querySelector('.bk-pc'); shown.width = W * S; shown.height = H * S; const sg = shown.getContext('2d'); sg.scale(S, S); printBack(sg, W, H, false);
+    const [ec, eg] = mkc(); printBack(eg, W, H, true); uploadEmb(ec);
+  } else uploadEmb(blank);
   if (st.fmt === 'framed') {
+    const [ec, eg] = mkc(); eg.filter = 'blur(.7px)'; spotPattern(eg, W, H); uploadEmb(ec);
     const c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d'); g.scale(S, S); spotPattern(g, W, H);
     const shown = slab.querySelector('.bk-pat'); shown.width = W * S; shown.height = H * S; const sg = shown.getContext('2d'); sg.scale(S, S); spotPattern(sg, W, H);
     // 卡背从背面看是左右镜像的平面，着色器按卡背自己的坐标取图，所以这里不翻
@@ -481,7 +573,8 @@ function render(pose, zOf) {
   gl.uniform3fv(U.uTint, TINTS[st.tint]);
   // 着色器里位置按「未缩放」的卡面算，所以把眼睛和灯换算到卡面自己的尺度里
   const s = pose[3];
-  gl.uniform1i(U.uLen, 1); gl.uniform1i(U.uLenMode, st.len);
+  gl.uniform1i(U.uLen, 1); gl.uniform1i(U.uLenMode, st.len); gl.uniform1i(U.uEmb, 2);
+  gl.uniform3fv(U.uK1, norm(LIGHT1)); gl.uniform3fv(U.uK2, norm(LIGHT2)); gl.uniform1f(U.uRad, RAD); gl.uniform1f(U.uEmbK, 2.2);
   const facing = Rn([0, 0, 1])[2];
   for (const k of LAYERS) {
     if (facing < -0.15 || (k === 'body' && st.fmt === 'single')) continue;
@@ -500,7 +593,7 @@ function render(pose, zOf) {
     const off = R([0, 0, -(T / 2 + 0.1)]);
     const rel = (p) => p.map((v, i) => (v - off[i]) / s);
     gl.uniform3fv(U.uEye, rel(EYE)); gl.uniform3fv(U.uL1, rel(LIGHT1)); gl.uniform3fv(U.uL2, rel(LIGHT2));
-    gl.uniform1i(U.uLayer, { single: 5, framed: 6, slab: 7 }[st.fmt]);
+    gl.uniform1i(U.uLayer, { single: 5, framed: 6, slab: 7 }[st.fmt]); gl.uniform1f(U.uEmbK, st.fmt === 'single' ? 2.6 : 1.4);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     const c = slab.querySelector('.bk-gl'), g = c.getContext('2d');
