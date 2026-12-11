@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA · 厚卡砖样图</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: Outfit, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #1d1a2b; }
+  body { background: radial-gradient(70% 70% at 50% 45%, var(--bg1, #f6f3f8), var(--bg2, #e6e1ec)); transition: background 0.6s; }
+  .title { position: fixed; left: 32px; top: 26px; }
+  .title h1 { margin: 0; font: 900 44px/1 Outfit, system-ui, sans-serif; letter-spacing: 0.01em; }
+  .title p { margin: 6px 0 0; font: 700 13px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: 0.16em; color: var(--accent, #d14); }
+
+  /* 右上：工艺 / 视角 面板 */
+  .panel { position: fixed; right: 24px; top: 24px; width: 196px; padding: 14px; border-radius: 16px; background: rgba(40, 36, 52, 0.86); color: #fff; backdrop-filter: blur(10px); box-shadow: 0 14px 40px -16px rgba(0,0,0,.5); }
+  .panel h3 { margin: 2px 0 8px; font-size: 13px; font-weight: 700; color: rgba(255,255,255,.75); }
+  .panel .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+  .panel button { all: unset; cursor: pointer; text-align: center; padding: 8px 0; border-radius: 9px; font-size: 13px; background: rgba(255,255,255,.08); color: rgba(255,255,255,.8); transition: background .2s; }
+  .panel button.on { background: var(--accent, #e33); color: #fff; }
+
+  /* 底部缩略条 */
+  .strip { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; display: flex; gap: 8px; padding: 10px 12px; border-radius: 18px; background: rgba(40, 36, 52, 0.86); }
+  .thumb { width: 44px; height: 60px; border-radius: 6px; border: 2px solid #2b2838; overflow: hidden; cursor: pointer; display: grid; place-items: center; position: relative; transition: transform .2s, border-color .2s; }
+  .thumb img { width: 90%; height: 90%; object-fit: contain; }
+  .thumb.on { border-color: var(--accent, #e33); transform: translateY(-4px); }
+
+  /* ── 卡砖 ── */
+  .stage { position: fixed; inset: 0; display: grid; place-items: center; perspective: 1500px; padding-bottom: 60px; }
+  .slab { --W: 300px; --H: 420px; --R: 22px; --B: 16px; --BB: 26px; --T: 14px; position: relative; width: var(--W); height: var(--H); transform-style: preserve-3d; cursor: grab; touch-action: none; }
+  .plane { position: absolute; inset: 0; border-radius: var(--R); transform-style: preserve-3d; }
+  .shell { transform-style: preserve-3d; }
+  .slice { position: absolute; inset: 0; border-radius: var(--R); background: var(--edge);
+    -webkit-mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat;
+    mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat; }
+  .slice.solid { -webkit-mask: none; mask: none; }
+  .floor { position: absolute; left: 8%; right: 8%; bottom: -60px; height: 40px; border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 10, 30, .32), transparent); filter: blur(6px); transform: rotateX(90deg); }
+
+  /* 外框：一圈金属，中间挖空成窗口 */
+  .bezel { position: absolute; inset: 0; border-radius: var(--R); background: var(--metal); backface-visibility: hidden;
+    -webkit-mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat;
+    mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat; }
+  .bezel-shine { position: absolute; inset: 0; border-radius: var(--R); pointer-events: none; mix-blend-mode: screen; opacity: .9;
+    background: linear-gradient(calc(110deg + var(--ry) * 1deg), transparent 30%, rgba(255,255,255,.55) calc(48% + var(--ry) * .6%), transparent 66%); }
+  .rim { position: absolute; inset: 0; border-radius: var(--R); padding: var(--rimw, 0px); background: var(--rimc, transparent); pointer-events: none;
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .lip { position: absolute; left: var(--B); right: var(--B); top: var(--B); bottom: var(--BB); border-radius: 8px; pointer-events: none;
+    box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.18), inset 0 3px 10px rgba(0,0,0,.55); }
+  .ticks { position: absolute; top: 6px; left: 30%; right: 30%; height: 4px; border-radius: 2px;
+    background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 1.5px, transparent 1.5px 4px); opacity: .7; }
+  .side-led { position: absolute; right: 4px; top: 46%; width: 3px; height: 34px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); opacity: .8; }
+  .caption { position: absolute; left: var(--B); right: var(--B); bottom: 7px; display: flex; justify-content: space-between; align-items: center;
+    font: 700 9px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .12em; color: rgba(255,255,255,.82); }
+  .caption .r { color: var(--accent); }
+  .back { transform: rotateY(180deg) translateZ(calc(var(--T) / 2)); background: var(--metal); display: grid; place-items: center; backface-visibility: hidden; }
+  .back svg { width: 30%; fill: rgba(255,255,255,.75); }
+
+  /* 窗口里的卡画（凹进框里一点） */
+  .win { position: absolute; left: var(--B); right: var(--B); top: var(--B); bottom: var(--BB); border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
+  .win img { width: 86%; height: 86%; object-fit: contain; margin-top: -6%; filter: drop-shadow(0 16px 18px rgba(0,0,0,.35)); }
+  .win .tag { position: absolute; left: 10px; bottom: 10px; padding: 6px 10px; border-radius: 9px; background: rgba(14,11,34,.55); color: #fff; backdrop-filter: blur(6px); }
+  .win .tag b { display: block; font-size: 16px; } .win .tag small { font-size: 10px; opacity: .75; }
+
+  /* 工艺层（单独一层，拆解时会浮出来） */
+  .fx { position: absolute; left: var(--B); right: var(--B); top: var(--B); bottom: var(--BB); border-radius: 8px; overflow: hidden; pointer-events: none; }
+  .fx { opacity: var(--fxo, 1); }
+  .fx > i { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; }
+  .slab[data-craft="glitter"] .g1, .slab[data-craft="glitter"] .g2 { opacity: 1; }
+  .slab[data-craft="laser"] .laser { opacity: 1; }
+  .slab[data-craft="brush"] .brush { opacity: 1; }
+  .slab[data-craft="silk"] .silk { opacity: 1; }
+  .g1 { background: var(--glit) calc(var(--ry) * 1.4px) calc(var(--rx) * 1.4px) / 220px; mix-blend-mode: color-dodge; filter: opacity(.45); }
+  .g2 { background: var(--glit) calc(var(--ry) * -2.1px + 37px) calc(var(--rx) * -2.1px + 11px) / 160px; mix-blend-mode: color-dodge;
+    -webkit-mask: radial-gradient(55% 45% at calc(50% + var(--ry) * 1.6%) calc(40% - var(--rx) * 1.6%), #000, transparent 70%);
+    mask: radial-gradient(55% 45% at calc(50% + var(--ry) * 1.6%) calc(40% - var(--rx) * 1.6%), #000, transparent 70%); }
+  .laser { mix-blend-mode: color-dodge; filter: opacity(.55);
+    background: repeating-linear-gradient(115deg, #ff5ec4 0 6%, #ffd55a 6% 12%, #6dffb3 12% 18%, #5cd6ff 18% 24%, #a98bff 24% 30%) calc(50% + var(--ry) * 3%) 50% / 260% 260%; }
+  .brush { mix-blend-mode: overlay;
+    background: linear-gradient(calc(100deg + var(--ry) * 1deg), transparent 25%, rgba(255,255,255,.7) calc(50% + var(--ry) * .8%), transparent 75%),
+                repeating-linear-gradient(90deg, rgba(255,255,255,.14) 0 1px, rgba(0,0,0,.08) 1px 2px, transparent 2px 3px); }
+  .silk { mix-blend-mode: soft-light;
+    background: repeating-linear-gradient(calc(150deg + var(--ry) * .5deg), rgba(255,255,255,.0) 0 8%, rgba(255,255,255,.75) 14%, rgba(255,255,255,0) 22% 30%) calc(var(--ry) * 2%) 0 / 200% 200%; }
+  .glare { position: absolute; inset: 0; mix-blend-mode: screen; opacity: calc(.15 + var(--ga) * .6);
+    background: radial-gradient(60% 50% at calc(50% + var(--ry) * 1.8%) calc(35% - var(--rx) * 1.8%), rgba(255,255,255,.45), transparent 65%); }
+
+  /* 稀有度：外框材质 */
+  .common { --metal: linear-gradient(150deg, #3a3b42, #23242a 55%, #303139); --edge: linear-gradient(90deg, #1b1c21, #45464e 50%, #1b1c21); }
+  .rare   { --metal: linear-gradient(150deg, #e9ecf1, #a9b0bb 35%, #f7f8fa 55%, #8e96a2 80%, #cfd4db); --edge: linear-gradient(90deg, #7d8591, #eef0f3 50%, #7d8591); }
+  .holo, .ultra, .secret { --metal: linear-gradient(150deg, #2a2a30, #0f0f13 50%, #26262d); --edge: linear-gradient(90deg, #0c0c10, #3a3a44 50%, #0c0c10); }
+  .rare .caption { color: rgba(20, 24, 34, .75); }
+  .rare .ticks { background: repeating-linear-gradient(90deg, rgba(20,24,34,.45) 0 1.5px, transparent 1.5px 4px); }
+  .holo   { --rimw: 2px; --rimc: conic-gradient(from calc(var(--ry) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
+  .ultra  { --rimw: 2px; --rimc: linear-gradient(calc(120deg + var(--ry) * 2deg), #8a6a2a, #ffe7a3 40%, #c9993f 60%, #fff3c9 80%, #8a6a2a); }
+  .secret { --rimw: 3.5px; --T: 18px; --rimc: conic-gradient(from calc(var(--ry) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6);
+            --edge: conic-gradient(from calc(var(--ry) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
+  .hint { position: fixed; left: 32px; bottom: 30px; font-size: 12px; color: rgba(30, 26, 45, .5); max-width: 260px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="title"><h1 id="name">ASTRAL</h1><p id="code">NOVA-12 · 秘藏</p></div>
+<div class="panel">
+  <h3>工艺</h3>
+  <div class="grid" id="crafts">
+    <button data-c="glitter">碎钻</button><button data-c="silk">丝绸</button>
+    <button data-c="laser">激光</button><button data-c="brush">拉丝</button>
+  </div>
+  <h3>视角</h3>
+  <div class="grid"><button id="cruise" class="on">巡航</button><button id="explode">拆解</button></div>
+</div>
+<div class="stage"><div class="slab" id="slab"></div></div>
+<div class="strip" id="strip"></div>
+<div class="hint">拖动卡片转着看厚度；点下方缩略图换卡，不同稀有度外框材质不同：普通石墨黑 · 稀有银框 · 闪卡黑框彩虹边 · 超稀有黑框金边 · 秘藏炫彩厚边</div>
+<script type="module">
+import { CARD_POOL } from '../src/cards-config.js';
+const RCN = { common: '普通', rare: '稀有', holo: '闪卡', ultra: '超稀有', secret: '秘藏' };
+const RCODE = { common: 'C', rare: 'R', holo: 'HR', ultra: 'UR', secret: 'SP' };
+const CRAFT = { common: 'silk', rare: 'brush', holo: 'laser', ultra: 'glitter', secret: 'glitter' };
+const q = new URLSearchParams(location.search);
+
+// 碎钻贴图：随机彩色亮点
+const glit = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 2200; i++) {
+    const r = 0.35 + rnd() ** 3 * 1.6, h = (rnd() * 360) | 0, l = 70 + rnd() * 30;
+    g.fillStyle = `hsla(${h}, 90%, ${l}%, ${0.35 + rnd() * 0.65})`;
+    g.beginPath(); g.arc(rnd() * 256, rnd() * 256, r, 0, 7); g.fill();
+  }
+  return `url(${c.toDataURL()})`;
+})();
+
+const slab = document.getElementById('slab');
+let def, craft, ex = 0, exT = q.get('ex') === '1' ? 1 : 0, cruise = true;
+const star = '<svg viewBox="0 0 100 100"><path d="M50 4 61.5 38.5 96 50 61.5 61.5 50 96 38.5 61.5 4 50 38.5 38.5Z"/></svg>';
+
+function build(id) {
+  def = CARD_POOL.find((d) => d.id === id);
+  const n = String(CARD_POOL.indexOf(def) + 1).padStart(2, '0');
+  slab.className = 'slab ' + def.rarity;
+  slab.style.setProperty('--glit', glit);
+  slab.style.setProperty('--accent', def.edgeColor);
+  document.body.style.setProperty('--accent', def.edgeColor);
+  document.body.style.setProperty('--bg1', `color-mix(in srgb, ${def.edgeColor} 10%, #fbf9fc)`);
+  document.body.style.setProperty('--bg2', `color-mix(in srgb, ${def.edgeColor} 26%, #e9e5ee)`);
+  document.getElementById('name').textContent = def.name.toUpperCase();
+  document.getElementById('code').textContent = `NOVA-${n} · ${RCN[def.rarity]}`;
+  const T = def.rarity === 'secret' ? 18 : 14, N = 14;
+  let slices = '';
+  for (let i = 0; i <= N; i++) slices += `<div class="slice${i === 0 ? ' solid' : ''}" style="transform: translateZ(${(-T / 2 + (T * i) / N).toFixed(2)}px)"></div>`;
+  slab.innerHTML = `
+    <div class="floor"></div>
+    <div class="plane art" data-z="${T / 2 - 4}">
+      <div class="win" style="background:${def.windowBg}"><img src="../${def.character.image}" alt="">
+        <div class="tag"><b>${def.name}</b><small>${def.trait}</small></div></div>
+    </div>
+    <div class="plane fxp" data-z="${T / 2 - 3}"><div class="fx"><i class="g1"></i><i class="g2"></i><i class="laser"></i><i class="brush"></i><i class="silk"></i><i class="glare" style="opacity:calc(.15 + var(--ga) * .6)"></i></div></div>
+    <div class="plane shell" data-z="0">
+      ${slices}
+      <div class="plane back">${star}</div>
+      <div class="plane" style="transform: translateZ(${T / 2}px)">
+        <div class="bezel"></div><div class="bezel bezel-shine"></div><div class="rim"></div><div class="lip"></div>
+        <div class="ticks"></div><div class="side-led"></div>
+        <div class="caption"><span class="r">◆ ${RCODE[def.rarity]}</span><span>NOVA-${n} // ${def.name.toUpperCase()}</span><span>S01</span></div>
+      </div>
+    </div>`;
+  setCraft(q.get('craft') || CRAFT[def.rarity]);
+  for (const t of document.querySelectorAll('.thumb')) t.classList.toggle('on', t.dataset.id === id);
+}
+function setCraft(c) {
+  craft = c; slab.dataset.craft = c;
+  for (const b of document.querySelectorAll('#crafts button')) b.classList.toggle('on', b.dataset.c === c);
+}
+document.getElementById('crafts').addEventListener('click', (e) => e.target.dataset.c && setCraft(e.target.dataset.c));
+const cruiseBtn = document.getElementById('cruise'), exBtn = document.getElementById('explode');
+cruiseBtn.onclick = () => cruiseBtn.classList.toggle('on', (cruise = !cruise));
+exBtn.onclick = () => exBtn.classList.toggle('on', !!(exT = exT ? 0 : 1));
+exBtn.classList.toggle('on', !!exT);
+
+const strip = document.getElementById('strip');
+strip.innerHTML = CARD_POOL.map((d) => `<div class="thumb" data-id="${d.id}" style="background:${d.windowBg}"><img src="../${d.character.image}" alt=""></div>`).join('');
+strip.addEventListener('click', (e) => { const t = e.target.closest('.thumb'); if (t) build(t.dataset.id); });
+
+// 拖动转卡
+let drag = null, ry = 0, rx = 0, dry = 0, drx = 0;
+slab.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, ry: dry, rx: drx }; slab.setPointerCapture(e.pointerId); });
+slab.addEventListener('pointermove', (e) => { if (drag) { dry = drag.ry + (e.clientX - drag.x) * 0.4; drx = drag.rx - (e.clientY - drag.y) * 0.3; } });
+addEventListener('pointerup', () => (drag = null));
+
+build(q.get('card') || 'astral');
+const still = q.get('t');
+let last = performance.now();
+function frame(now) {
+  const time = still ? +still : now / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!drag) { dry *= still ? 0 : 0.94; drx *= still ? 0 : 0.94; }
+  const baseY = cruise ? Math.sin(time * 0.5) * 30 : 0, baseX = cruise ? 6 + Math.sin(time * 0.37) * 6 : 0;
+  ex += still ? exT - ex : (exT - ex) * Math.min(1, dt * 5);
+  const ty = baseY * (1 - ex * 0.7) + dry - ex * 42, tx = baseX * (1 - ex * 0.5) + drx + ex * 6;
+  slab.style.setProperty('--fxo', (1 - ex * 0.6).toFixed(3));
+  ry += still ? ty - ry : (ty - ry) * 0.12; rx += still ? tx - rx : (tx - rx) * 0.12;
+  slab.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+  slab.style.setProperty('--ry', ry.toFixed(2)); slab.style.setProperty('--rx', rx.toFixed(2));
+  slab.style.setProperty('--ga', Math.min(1, Math.abs(ry) / 35).toFixed(2));
+  const gap = 70 * ex;
+  for (const p of slab.querySelectorAll('.art, .fxp, .shell')) {
+    const z = +p.dataset.z + (p.classList.contains('fxp') ? gap : p.classList.contains('shell') ? -gap : 0);
+    p.style.transform = `translateZ(${z.toFixed(1)}px)`;
+  }
+  if (!still) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
