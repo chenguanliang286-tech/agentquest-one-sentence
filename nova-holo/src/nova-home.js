@@ -137,8 +137,8 @@ function build() {
     </div>
     <div class="hud-empty" id="hudEmpty" hidden>
       ${eggSvg(54)}
-      <div><strong>这里还空着</strong><span>去收藏夹，用同名卡和孵化蛋合成第一只 Q 版角色。</span></div>
-      <a class="nova-btn" href="#collection">去收藏夹</a>
+      <div><strong>这里还空着</strong><span>去展馆，用同名卡和孵化蛋合成第一只 Q 版角色。</span></div>
+      <a class="nova-btn" href="#hall">去展馆</a>
     </div>`;
   const canvas = document.createElement('canvas');
   canvas.className = 'home-gl';

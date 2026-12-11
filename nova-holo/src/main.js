@@ -1540,7 +1540,7 @@ function closeBinder() {
 binderBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   dismissShowcaseCard();
-  location.hash = 'collection';
+  location.hash = 'hall';
 });
 
 closeBinderBtn.addEventListener('click', () => {

@@ -109,5 +109,5 @@ export function onPackOpened(maxRank) {
   return drop;
 }
 
-// 抽卡页写入 binder 后也要刷新收藏夹数字
+// 抽卡页写入 binder 后也要刷新展馆数字
 window.addEventListener('storage', emit);
