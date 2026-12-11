@@ -20,6 +20,72 @@ const smoothstep = (a, b, x) => {
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+/* ---------- 厚卡砖外框 ---------- */
+const SLAB_BW = 0.05; // 外框宽度 = 卡宽 × 5%（底边再宽一些，印编号）
+const SLAB_T = 0.05; // 检视时卡的厚度 = 卡宽 × 5%
+const SLAB_N = 12; // 侧边由多少片薄片叠成
+const RCODE = { common: 'C', rare: 'R', holo: 'HR', ultra: 'UR', secret: 'SP' };
+const CRAFT = { common: 'silk', rare: 'brush', holo: 'laser', ultra: 'glitter', secret: 'glitter' };
+function slabParts(def) {
+  const n = String(CARD_POOL.indexOf(def) + 1).padStart(2, '0');
+  return `<span class="sl-sweep"></span><span class="sl-rim"></span><span class="sl-ticks"></span>
+    <span class="sl-cap"><i>◆ ${RCODE[def.rarity]}</i><b>NOVA-${n} // ${esc(def.name.toUpperCase())}</b><i>S01</i></span>`;
+}
+const craftLayers = (k) => `<span class="ins-craft ${k}"><i class="g1"></i><i class="g2"></i><i class="laser"></i><i class="brush"></i><i class="silk"></i></span>`;
+// 碎钻贴图：随机彩色亮点，生成一次
+let glitUrl = '';
+function glitter() {
+  if (glitUrl) return glitUrl;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2200; i++) {
+    g.fillStyle = `hsla(${(rnd() * 360) | 0}, 90%, ${70 + rnd() * 30}%, ${0.35 + rnd() * 0.65})`;
+    g.beginPath();
+    g.arc(rnd() * 256, rnd() * 256, 0.35 + rnd() ** 3 * 1.6, 0, 7);
+    g.fill();
+  }
+  return (glitUrl = `url(${c.toDataURL()})`);
+}
+// 侧边镜面：每片薄片当作圆角边上的一圈，法线随深度前后倾；按镜面反射算四条边此刻多亮
+const EDGE_LIGHTS = [[-0.55, -0.5, 0.67, 1], [0.6, -0.45, 0.66, 1], [0, -0.85, 0.53, 0.8], [0, 0.75, 0.66, 0.35]].map(([x, y, z, w]) => {
+  const l = Math.hypot(x, y, z);
+  return [x / l, y / l, z / l, w];
+});
+function lightEdges(card, rx, ry) {
+  const matte = card.classList.contains('r-common');
+  const a = (rx * Math.PI) / 180;
+  const b = (ry * Math.PI) / 180;
+  const rot = (x, y, z) => {
+    const x1 = x * Math.cos(b) + z * Math.sin(b);
+    const z1 = -x * Math.sin(b) + z * Math.cos(b);
+    return [x1, y * Math.cos(a) - z1 * Math.sin(a), y * Math.sin(a) + z1 * Math.cos(a)];
+  };
+  const L = EDGE_LIGHTS[0];
+  const shade = ([nx, ny, nz]) => {
+    if (nz <= 0) return 0;
+    if (matte) return 0.04 + 0.12 * Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+    const r = [2 * nz * nx, 2 * nz * ny, 2 * nz * nz - 1];
+    let v = 0;
+    for (const [x, y, z, w] of EDGE_LIGHTS) {
+      const c = Math.max(0, r[0] * x + r[1] * y + r[2] * z);
+      v += w * (c ** 40 + 0.35 * c ** 6);
+    }
+    return Math.min(1, v);
+  };
+  for (const el of card.querySelectorAll('.ins-edge > i')) {
+    const th = +el.dataset.d;
+    const c = Math.cos(th);
+    const sz = Math.sin(th);
+    el.style.setProperty('--sl', shade(rot(-c, 0, sz)).toFixed(3));
+    el.style.setProperty('--sr', shade(rot(c, 0, sz)).toFixed(3));
+    el.style.setProperty('--st', shade(rot(0, -c, sz)).toFixed(3));
+    el.style.setProperty('--sb', shade(rot(0, c, sz)).toFixed(3));
+  }
+}
+
 /* ---------- 两种布局（舞台坐标 1600 × 1200） ---------- */
 // 弧形：卡片沿半径 658 的圆弧排开，弧顶放大回正，滑动时随速度轻倾
 function arcLayout(d, vel) {
@@ -32,10 +98,10 @@ function arcLayout(d, vel) {
     y: 500 + 626 - Math.cos(th) * 658 - f * 38,
     w: 252 * s,
     h: 312 * s,
+    border: 252 * s * SLAB_BW,
     rot: deg * (1 - 0.86 * f) - vel * 3.6,
     op: (0.86 + 0.14 * f) * (1 - smoothstep(2.9, 3.85, Math.abs(d))),
     radius: 24,
-    border: 0,
     bright: lerp(0.86, 1, f),
     f,
   };
@@ -54,7 +120,7 @@ function spotLayout(d) {
     rot: 0,
     op: a > 2.75 ? 0 : 1 - smoothstep(1.9, 2.65, a),
     radius: lerp(24, 32, f),
-    border: lerp(0, 7.5, f),
+    border: lerp(228, 384, f) * SLAB_BW,
     bright: lerp(0.52, 1.02, f),
     f,
   };
@@ -124,6 +190,7 @@ function build() {
     <div class="hall-inspect" id="hallInspect" hidden>
       <div class="ins-wrap">
         <div class="ins-card" tabindex="0" role="button">
+          <div class="ins-edge"><i data-d="-1.000" style="transform: translateZ(calc(var(--T, 0px) * -0.5000))"></i><i data-d="-0.833" style="transform: translateZ(calc(var(--T, 0px) * -0.4167))"></i><i data-d="-0.667" style="transform: translateZ(calc(var(--T, 0px) * -0.3333))"></i><i data-d="-0.500" style="transform: translateZ(calc(var(--T, 0px) * -0.2500))"></i><i data-d="-0.333" style="transform: translateZ(calc(var(--T, 0px) * -0.1667))"></i><i data-d="-0.167" style="transform: translateZ(calc(var(--T, 0px) * -0.0833))"></i><i data-d="0.000" style="transform: translateZ(calc(var(--T, 0px) * 0.0000))"></i><i data-d="0.167" style="transform: translateZ(calc(var(--T, 0px) * 0.0833))"></i><i data-d="0.333" style="transform: translateZ(calc(var(--T, 0px) * 0.1667))"></i><i data-d="0.500" style="transform: translateZ(calc(var(--T, 0px) * 0.2500))"></i><i data-d="0.667" style="transform: translateZ(calc(var(--T, 0px) * 0.3333))"></i><i data-d="0.833" style="transform: translateZ(calc(var(--T, 0px) * 0.4167))"></i><i data-d="1.000" style="transform: translateZ(calc(var(--T, 0px) * 0.5000))"></i></div>
           <div class="ins-face ins-front"></div>
           <div class="ins-face ins-back"></div>
           <div class="ins-layers"></div>
@@ -149,7 +216,7 @@ function build() {
     el.dataset.i = i;
     el.innerHTML = `
       <span class="hc-art"><img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false"></span>
-      <span class="hc-sheen"></span>
+      <span class="hc-sheen"></span>${slabParts(def)}
       <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
       <span class="hc-count"></span>`;
     world.append(el);
@@ -345,9 +412,11 @@ function faceFront(def, total) {
   return `
     <span class="ins-art">
       <span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span>
+      ${craftLayers('under')}
       <img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false">
+      ${craftLayers('over')}
     </span>
-    <span class="hc-sheen"></span>
+    <span class="hc-sheen"></span>${slabParts(def)}
     <span class="ins-foil"></span><span class="ins-glare"></span>
     <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
     ${total ? `<span class="hc-count">×${total}</span>` : ''}
@@ -395,7 +464,7 @@ function layersHtml(def, total) {
   L.push([
     'seal',
     '卡封',
-    `<span class="ly-film"></span><span class="ins-glare"></span>
+    `<span class="ly-film"></span><span class="ins-glare"></span><span class="sl-bezel"></span>${slabParts(def)}
      <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
      ${total ? `<span class="hc-count">×${total}</span>` : ''}
      <span class="ins-plate">${plateGlass(def, locked)}<strong>${locked ? '？？？' : esc(def.name)}</strong><small>${locked ? '尚未收录' : esc(def.trait)}</small></span>`,
@@ -470,7 +539,8 @@ function applyLook() {
   st.setProperty('--kc', lerp(scale, k1, p).toFixed(4));
   // 卡面底纹按「世界单位」排版再整体缩放：起飞时与轮盘里的条纹完全对齐，放大后像同一张卡被拿近
   st.setProperty('--bgk', (w / c.lw).toFixed(5));
-  st.setProperty('--bw', `${lerp(c.lbw * scale, clamp(R.w * 0.016, 5, 9), p).toFixed(2)}px`);
+  st.setProperty('--bw', `${lerp(c.lbw * scale, R.w * SLAB_BW, p).toFixed(2)}px`);
+  st.setProperty('--T', `${(R.w * SLAB_T * smoothstep(0, 1, p)).toFixed(2)}px`);
   st.setProperty('--rad', `${lerp(c.lrad * scale, clamp(R.w * 0.045, 18, 30), p).toFixed(2)}px`);
   st.setProperty('--shadow', `0 ${sy.toFixed(1)}px ${sb.toFixed(1)}px ${ss.toFixed(1)}px ${day ? `rgba(15,23,42,${sa.toFixed(3)})` : `rgba(8,5,25,${sa.toFixed(3)})`}`);
   st.setProperty('--bright', lerp(c.lbright, 1, p).toFixed(3));
@@ -504,7 +574,8 @@ function openInspect(i) {
   const { total } = cardStock(def.id);
   const layer = root.querySelector('#hallInspect');
   const card = layer.querySelector('.ins-card');
-  card.className = `ins-card r-${def.rarity}${total ? '' : ' locked'}`;
+  card.className = `ins-card r-${def.rarity} c-${CRAFT[def.rarity]}${total ? '' : ' locked'}`;
+  card.style.setProperty('--glit', glitter());
   card.querySelector('.ins-front').innerHTML = faceFront(def, total);
   card.querySelector('.ins-back').innerHTML = faceBack(def, total);
   card.querySelector('.ins-layers').innerHTML = layersHtml(def, total);
@@ -761,6 +832,7 @@ function inspectFrame(now) {
     const ex = insp.close.ex * smoothstep(0.35, Math.max(0.36, insp.close.p0), insp.p);
     if (insp.close.ex) paintLayers(ex);
     card.style.transform = cardTransform(rx, ry, ex, insp.close.spin * a);
+    slabLight(card, rx, ry);
     // 高光从点下那一刻的样子，随进度平滑回到静止状态（同时还会随飞行进度整体淡出）
     const g = insp.close.glare;
     card.style.setProperty('--fa', lerp(0.18, g.fa, a).toFixed(3));
@@ -827,6 +899,7 @@ function inspectFrame(now) {
   const ry = insp.base + insp.gy;
   const rx = clamp(insp.gx + exC * EX_RX, -60, 72);
   card.style.transform = cardTransform(rx, ry, exC, insp.gy * Math.min(exC, 1) * 1.5);
+  slabLight(card, rx, ry);
   // 高光：随角度扫过卡面，翻转越快越亮
   const spin = Math.min(1, Math.abs(insp.baseV) / 500);
   const front = ry; // 正面可见约 −90° ~ 90°
@@ -839,6 +912,12 @@ function inspectFrame(now) {
   card.style.setProperty('--ba', light(back).toFixed(3));
   card.style.setProperty('--foil', `${(50 + front * 3 + rx * 2).toFixed(1)}%`);
   inspRaf = requestAnimationFrame(inspectFrame);
+}
+
+function slabLight(card, rx, ry) {
+  card.style.setProperty('--ry', ry.toFixed(2));
+  card.style.setProperty('--rx', rx.toFixed(2));
+  if (!card.classList.contains('exploding')) lightEdges(card, rx, ry);
 }
 
 /* ---------- 布局与绘制 ---------- */
@@ -884,6 +963,7 @@ function paint() {
     st.visibility = op < 0.01 ? 'hidden' : '';
     st.zIndex = String(Math.round(500 - Math.abs(d) * 60));
     st.borderRadius = `${lerp(a.radius, s.radius, t).toFixed(1)}px`;
+    st.setProperty('--rad', st.borderRadius);
     st.setProperty('--bw', `${lerp(a.border, s.border, t).toFixed(2)}px`);
     st.setProperty('--f', f.toFixed(3));
     c.art.style.filter = `brightness(${lerp(a.bright, s.bright, t).toFixed(3)})`;
