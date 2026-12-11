@@ -328,13 +328,13 @@ function faceFront(def, total) {
     <span class="ins-art" style="${locked ? '' : `background:${def.windowBg}`}">
       <img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false">
     </span>
+    <span class="ins-foil"></span><span class="ins-glare"></span>
     <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
     ${total ? `<span class="hc-count">×${total}</span>` : ''}
     <span class="ins-plate">
       <strong>${locked ? '？？？' : esc(def.name)}</strong>
       <small>${locked ? '尚未收录' : esc(def.trait)}</small>
-    </span>
-    <span class="ins-foil"></span><span class="ins-glare"></span>`;
+    </span>`;
 }
 
 function faceBack(def, total) {
@@ -342,7 +342,7 @@ function faceBack(def, total) {
   const { free } = cardStock(def.id);
   const need = FUSE_NEED[def.rarity];
   return `
-    <span class="ins-back-pattern"></span>
+    <span class="ins-back-pattern"></span><span class="ins-glare"></span>
     <span class="ins-emblem">
       <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 61 39 94 50 61 61 50 94 39 61 6 50 39 39Z"/></svg>
       <b>NOVA</b><em>COLLECTIBLE · ${esc(def.serial)}</em>
@@ -355,8 +355,7 @@ function faceBack(def, total) {
         <span><small>合成进度</small><b>${locked ? 0 : free}/${need}</b></span>
         <span><small>编号</small><b>${esc(def.serial)}</b></span>
       </span>
-    </span>
-    <span class="ins-glare"></span>`;
+    </span>`;
 }
 
 function inspectRect() {
