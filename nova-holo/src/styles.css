@@ -2161,3 +2161,8 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
     animation: none;
   }
 }
+
+/* 整幅插画的卡（cardArt）：插画按原比例铺满画窗，卡框、铭牌、闪膜照旧 */
+.art-full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+.binder-art img.binder-full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; filter: none; }
+.binder-slot.locked .binder-art img.binder-full { opacity: 0; }

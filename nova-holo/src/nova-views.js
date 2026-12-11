@@ -100,7 +100,7 @@ async function startFusion(def) {
   stage.innerHTML =
     Array.from({ length: need }, (_, i) => {
       const a = (i / need) * 360;
-      return `<div class="orb-card" style="--a:${a}deg;background:${def.windowBg}"><img src="${img}" alt=""></div>`;
+      return `<div class="orb-card" style="--a:${a}deg;background:${def.windowBg}">${def.cardArt ? `<img class="orb-art" src="${esc(def.cardArt)}" alt="">` : `<img src="${img}" alt="">`}</div>`;
     }).join('') +
     `<div class="fusion-egg">${eggSvg(110)}</div><div class="fusion-burst"></div>
      <div class="fusion-pet"><img src="${img}" alt="${esc(def.name)}"></div>`;

@@ -28,6 +28,8 @@ const SLAB_N = 12; // 侧边由多少片薄片叠成
 const CARD_FMT = { mochi: 'single', voxel: 'single', sprout: 'single', cloudy: 'single', blaze: 'single', ripple: 'single', amethyst: 'single', saturn: 'framed', nebula: 'framed', prismix: 'framed', helios: 'slab', astral: 'slab' };
 const FMT = { single: { bw: 0, T: 0.011 }, framed: { bw: 0.034, T: 0.02 }, slab: { bw: SLAB_BW, T: SLAB_T } };
 const fmtOf = (def) => CARD_FMT[def.id] || (def.rarity === 'common' ? 'single' : def.rarity === 'ultra' || def.rarity === 'secret' ? 'slab' : 'framed');
+// 卡画：有整幅插画（cardArt）就用插画，否则用角色立绘
+const artOf = (def) => def.cardArt || def.character?.image || 'assets/characters/mascot.png';
 const RCODE = { common: 'C', rare: 'R', holo: 'HR', ultra: 'UR', secret: 'SP' };
 const CRAFT = { common: 'silk', rare: 'brush', holo: 'laser', ultra: 'glitter', secret: 'glitter' };
 function slabParts(def) {
@@ -350,7 +352,9 @@ function foilBuildMap(card, def, locked) {
     g.roundRect(0, 0, W, H, rad);
     g.stroke();
   }
-  g.fillStyle = css(v.win);
+  // 整幅插画的卡：闪膜铺满整幅画，但淡一些，不把画面洗白（像实体的全图闪卡）
+  const full = !!def.cardArt;
+  g.fillStyle = css(full ? v.win.map((x) => x * 0.6) : v.win);
   g.beginPath();
   g.roundRect(bw, bw, W - 2 * bw, H - bw - bb, rad * 0.42);
   g.fill();
@@ -360,23 +364,25 @@ function foilBuildMap(card, def, locked) {
   const ih = img.naturalHeight * sc;
   const ix = art.offsetLeft + img.offsetLeft + (img.offsetWidth - iw) / 2;
   const iy = art.offsetTop + img.offsetTop + (img.offsetHeight - ih) / 2;
-  const o = document.createElement('canvas');
-  o.width = mc.width;
-  o.height = mc.height;
-  const og = o.getContext('2d');
-  og.setTransform(S, 0, 0, S, 0, 0);
-  og.drawImage(img, ix, iy, iw, ih);
-  og.globalCompositeOperation = 'source-in';
-  og.fillStyle = css(v.ch);
-  og.fillRect(0, 0, W, H);
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(o, 0, 0);
+  if (!full) {
+    const o = document.createElement('canvas');
+    o.width = mc.width;
+    o.height = mc.height;
+    const og = o.getContext('2d');
+    og.setTransform(S, 0, 0, S, 0, 0);
+    og.drawImage(img, ix, iy, iw, ih);
+    og.globalCompositeOperation = 'source-in';
+    og.fillStyle = css(v.ch);
+    og.fillRect(0, 0, W, H);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(o, 0, 0);
+  }
   const { gl, tex } = foil.glx;
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mc);
   // 压凸：角色轮廓微微鼓起（窄的模糊给边，宽的模糊给弧度）
   // （一倍分辨率就够：本来就是模糊过的；这样只读回四分之一的像素）
-  if (!locked) {
+  if (!locked && !full) {
     const ES = 0.5; // 半分辨率：本来就是模糊的
     const ec = document.createElement('canvas');
     ec.width = Math.round(W * ES);
@@ -518,7 +524,12 @@ function backBuildMap(card, def, locked) {
     if (def.rarity !== 'secret') { // 变画：卡背标志 → 角色 → 稀有度徽记
       bgGrad(0); logo(0);
       const gr = g.createLinearGradient(ww, 0, ww * 2, wh); gr.addColorStop(0, '#1a1440'); gr.addColorStop(1, '#3a2470'); g.fillStyle = gr; g.fillRect(ww, 0, ww, wh);
-      if (!locked) { const k = Math.min((ww * 0.8) / img.naturalWidth, (wh * 0.5) / img.naturalHeight); g.drawImage(img, ww * 1.5 - (img.naturalWidth * k) / 2, cy - (img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k); }
+      if (!locked && def.cardArt) { // 整幅插画：铺满这一幅（裁掉上下一点）
+        const k = Math.max(ww / img.naturalWidth, wh / img.naturalHeight);
+        g.save(); g.beginPath(); g.rect(ww, 0, ww, wh); g.clip();
+        g.drawImage(img, ww * 1.5 - (img.naturalWidth * k) / 2, (wh - img.naturalHeight * k) * 0.3, img.naturalWidth * k, img.naturalHeight * k);
+        g.restore();
+      } else if (!locked) { const k = Math.min((ww * 0.8) / img.naturalWidth, (wh * 0.5) / img.naturalHeight); g.drawImage(img, ww * 1.5 - (img.naturalWidth * k) / 2, cy - (img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k); }
       g.fillStyle = '#100c26'; g.fillRect(ww * 2, 0, ww, wh);
       g.strokeStyle = def.edgeColor; g.lineWidth = 6; g.beginPath(); g.arc(ww * 2.5, cy, ww * 0.26, 0, 7); g.stroke();
       g.fillStyle = '#fff'; g.font = `900 ${ww * 0.2}px Outfit, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(RCODE[def.rarity], ww * 2.5, cy);
@@ -780,10 +791,10 @@ function build() {
   cards = CARD_POOL.map((def, i) => {
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = `hall-card r-${def.rarity} f-${fmtOf(def)}`;
+    el.className = `hall-card r-${def.rarity} f-${fmtOf(def)}${def.cardArt ? ' has-art' : ''}`;
     el.dataset.i = i;
     el.innerHTML = `
-      <span class="hc-art"><img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false"></span>
+      <span class="hc-art"><img src="${esc(artOf(def))}" alt="" draggable="false"></span>
       <span class="hc-sheen"></span>${slabParts(def)}
       <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
       <span class="hc-count"></span>`;
@@ -972,7 +983,7 @@ const EX_TILT = 2.2; // 拆开后可以转得更多
 
 // 信息牌的毛玻璃：牌子底下放一份模糊过的卡面（与卡面逐像素对齐），代替 backdrop-filter，翻转倾斜时不会闪
 function plateGlass(def, locked) {
-  return `<span class="plate-glass" aria-hidden="true"><span class="pg-art"><span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span><img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false"></span></span>`;
+  return `<span class="plate-glass" aria-hidden="true"><span class="pg-art"><span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span><img src="${esc(artOf(def))}" alt="" draggable="false"></span></span>`;
 }
 
 function faceFront(def, total) {
@@ -980,7 +991,7 @@ function faceFront(def, total) {
   return `
     <span class="ins-art">
       <span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span>
-      <img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false">
+      <img src="${esc(artOf(def))}" alt="" draggable="false">
     </span>
     <span class="hc-sheen"></span>${slabParts(def)}
     <span class="ins-foil"></span><span class="ins-glare"></span>
@@ -1019,7 +1030,7 @@ const HIGH = { holo: 1, ultra: 2, secret: 3 };
 function layersHtml(def, total) {
   const locked = total === 0;
   const lv = locked ? 0 : HIGH[def.rarity] || 0;
-  const img = esc(def.character?.image || 'assets/characters/mascot.png');
+  const img = esc(artOf(def));
   const L = [
     ['base', '卡底', `<span class="ly-stock"></span><svg class="ly-star" viewBox="0 0 100 100"><path d="M50 6 61 39 94 50 61 61 50 94 39 61 6 50 39 39Z"/></svg>`],
     ['paint', '卡面', `<span class="ly-art"><span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span></span>`],
@@ -1141,7 +1152,7 @@ function openInspect(i) {
   const { total } = cardStock(def.id);
   const layer = root.querySelector('#hallInspect');
   const card = layer.querySelector('.ins-card');
-  card.className = `ins-card r-${def.rarity} c-${CRAFT[def.rarity]} f-${fmtOf(def)}${total ? '' : ' locked'}`;
+  card.className = `ins-card r-${def.rarity} c-${CRAFT[def.rarity]} f-${fmtOf(def)}${def.cardArt ? ' has-art' : ''}${total ? '' : ' locked'}`;
   card.querySelector('.ins-front').innerHTML = faceFront(def, total);
   // 覆膜画布：放在正面最上面，盖住卡画、名字、角标和编号
   const gl = foilCanvas();

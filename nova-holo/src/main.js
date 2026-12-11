@@ -343,7 +343,7 @@ const preloadedImages = [
   'assets/brand/stage-dark.webp',
   'assets/brand/stage-light.webp',
   MASCOT_CONFIG.image,
-  ...CARD_POOL.flatMap((c) => [c.fullArtImage, c.character?.image].filter(Boolean)),
+  ...CARD_POOL.flatMap((c) => [c.fullArtImage, c.cardArt || c.character?.image].filter(Boolean)),
 ].map((src) => {
   const img = new Image();
   img.src = src;
@@ -1113,7 +1113,9 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
     `<div class="card-face">` +
     `${newHtml}${stampHtml}` +
     `<i class="card-inner-bevel"></i>` +
-    `<div class="art-window"><i class="art-vignette"></i><i class="art-floor-shadow"></i></div>` +
+    (cardDef.cardArt
+      ? `<div class="art-window"><img class="art-full" src="${cardDef.cardArt}" alt="${cardDef.name}"><i class="art-vignette"></i></div>`
+      : `<div class="art-window"><i class="art-vignette"></i><i class="art-floor-shadow"></i></div>`) +
     `<i class="foil-holo"></i>` +
     `<i class="foil-glare"></i>` +
     `<div class="card-plaque">` +
@@ -1129,7 +1131,7 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
     `</div>` +
     `<i class="foil-clearcoat"></i>` +
     `</div>` +
-    `<div class="char-pop">${buildRigMarkup(cardDef.character, { withJoy: true })}</div>`
+    (cardDef.cardArt ? '' : `<div class="char-pop">${buildRigMarkup(cardDef.character, { withJoy: true })}</div>`)
   );
 }
 
@@ -1513,7 +1515,7 @@ function renderBinderGrid() {
       <div class="binder-art">
         ${foilTag}
         ${countTag}
-        <img src="${def.character.image}" alt="${unlocked ? def.name : '未解锁角色'}">
+        <img src="${def.cardArt || def.character.image}"${def.cardArt ? ' class="binder-full"' : ''} alt="${unlocked ? def.name : '未解锁角色'}">
       </div>
       <div class="binder-plaque">
         <span class="binder-meta-name">${unlocked ? def.name : 'UNREVEALED'}</span>

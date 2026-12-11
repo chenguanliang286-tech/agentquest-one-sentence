@@ -1106,3 +1106,10 @@ html[data-studio-light='day'] .hall-card {
 .ins-card.gl-on .ins-back .ins-glare { display: none; }
 .ins-card.gl-on.f-slab .ins-emblem { visibility: hidden; }
 .ins-card.gl-on.f-slab .ins-sheet { background: rgba(14, 11, 34, 0.72); }
+
+/* 整幅插画的卡（cardArt）：插画按 2:3 原比例铺满画窗（不拉伸，裁掉画窗外的部分），不加投影；未收录时不露出画面 */
+.has-art :is(.hc-art, .ins-art, .pg-art, .ly-figure) img {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; object-fit: cover; object-position: 50% 28%; filter: none; }
+.has-art .ly-figure { overflow: hidden; border-radius: var(--rin); }
+.has-art.locked :is(.hc-art, .ins-art, .pg-art, .ly-figure) img { opacity: 0; }
+.orb-card img.orb-art { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; object-position: 50% 28%; }
