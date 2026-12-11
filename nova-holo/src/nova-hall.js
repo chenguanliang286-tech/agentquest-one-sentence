@@ -136,7 +136,6 @@ function build() {
           <rect class="ix-c" x="14" y="5" width="14" height="18" rx="2.6"/>
         </svg>
       </button>
-      <div class="ins-tags" aria-hidden="true"></div>
       <p class="ins-hint">点卡片翻面 · 在卡上拖动看光泽 · 点空白处返回</p>
     </div>`;
   document.body.append(root);
@@ -399,7 +398,7 @@ function layersHtml(def, total) {
   const n = L.length;
   return L.map(
     ([k, label, body], i) =>
-      `<div class="ins-layer ly-${k}" data-label="${label}"><div class="ly-body">${body}</div><i class="ly-anchor a-r"></i><i class="ly-anchor a-t"></i><i class="ly-anchor a-l"></i><i class="ly-anchor a-b"></i></div>`,
+      `<div class="ins-layer ly-${k}" data-label="${label}"><div class="ly-body">${body}</div></div>`,
   ).join('');
 }
 
@@ -503,9 +502,6 @@ function openInspect(i) {
   card.querySelector('.ins-front').innerHTML = faceFront(def, total);
   card.querySelector('.ins-back').innerHTML = faceBack(def, total);
   card.querySelector('.ins-layers').innerHTML = layersHtml(def, total);
-  layer.querySelector('.ins-tags').innerHTML = [...card.querySelectorAll('.ins-layer')]
-    .map((el) => `<span class="ly-tag">${el.dataset.label}</span>`)
-    .join('');
   card.classList.remove('exploding');
   const xb = layer.querySelector('.ins-explode');
   xb.classList.remove('on');
@@ -557,7 +553,6 @@ function paintLayers(ex) {
   const els = card.querySelectorAll('.ins-layer');
   const n = els.length;
   const gap = card.offsetHeight * 0.19;
-  const tags = root.querySelectorAll('#hallInspect .ins-tags .ly-tag');
   // 卡封的亮膜和描边只在分开时才显出来：合在一起时它们和普通卡面一致，交接时不会亮度跳一下
   card.style.setProperty('--exf', smoothstep(0.02, 0.4, ex).toFixed(3));
   const s = 0.08;
@@ -570,21 +565,6 @@ function paintLayers(ex) {
     // 最后整体平移，让这一叠始终以中间为轴，不会忽前忽后。
     const z = i * (gap * e + 2.5) - ((n - 1) / 2) * (gap * Math.max(0, ex) + 2.5);
     el.style.transform = `translateZ(${z.toFixed(2)}px)`;
-    const t = tags[i];
-    if (!t) return;
-    const op = smoothstep(0.55, 1, e);
-    t.style.opacity = op.toFixed(3);
-    if (op > 0) {
-      // 标签画在屏幕平面上：取每层右侧锚点投影后的位置，文字始终正对你
-      // 四条边的中点里，挑屏幕上最靠右的那个，标签总是挂在这一层的外侧
-      let r = null;
-      for (const an of el.querySelectorAll('.ly-anchor')) {
-        const q = an.getBoundingClientRect();
-        if (!r || q.left > r.left) r = q;
-      }
-      const x = Math.min(r.left + 18, innerWidth - t.offsetWidth - 10);
-      t.style.transform = `translate(${x.toFixed(1)}px, ${(r.top - t.offsetHeight / 2).toFixed(1)}px)`;
-    }
   });
   if (ex < 0.002 && !insp?.exploded) card.classList.remove('exploding');
 }
