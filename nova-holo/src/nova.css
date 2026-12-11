@@ -896,8 +896,8 @@ html[data-studio-light='day'] .ins-card.locked .ins-art-bg { background: repeati
   background-size: 120px 150px;
   filter: drop-shadow(0 0 4px rgba(255, 220, 140, 0.9));
 }
-.ly-seal .ly-body { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6); }
-.ly-film { position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03) 42%, rgba(255, 255, 255, 0.14)); }
+.ly-seal .ly-body { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, calc(0.6 * var(--exf, 0))); }
+.ly-film { position: absolute; inset: 0; opacity: var(--exf, 0); background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03) 42%, rgba(255, 255, 255, 0.14)); }
 .ly-seal .hc-rarity, .ly-seal .hc-count { top: calc(16px * var(--kc)); font-size: calc(22px * var(--kc)); padding: calc(6px * var(--kc)) calc(14px * var(--kc)); }
 .ly-seal .hc-rarity { left: calc(16px * var(--kc)); }
 .ly-seal .hc-count { right: calc(16px * var(--kc)); }

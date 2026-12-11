@@ -558,11 +558,17 @@ function paintLayers(ex) {
   const n = els.length;
   const gap = card.offsetHeight * 0.19;
   const tags = root.querySelectorAll('#hallInspect .ins-tags .ly-tag');
+  // 卡封的亮膜和描边只在分开时才显出来：合在一起时它们和普通卡面一致，交接时不会亮度跳一下
+  card.style.setProperty('--exf', smoothstep(0.02, 0.4, ex).toFixed(3));
   const s = 0.08;
   const md = s * (n - 1);
   els.forEach((el, i) => {
     const e = Math.max(0, Math.min(ex, ex * (1 + md) - (n - 1 - i) * s));
-    const z = (i - (n - 1) / 2) * gap * e + i * 0.6;
+    // 各层从卡底往上叠：第 i 层高度 = i ×（间距 × 自己的进度 + 2.5px）。
+    // 越靠前的层出发越早、进度越大，所以每一帧都严格「上面的层在上面」，不会互相穿过去。
+    // （之前以中间层为零点向两边推，靠后的半边会被中间的层超过，卡底一度盖住卡面，看起来就是图闪一下。）
+    // 最后整体平移，让这一叠始终以中间为轴，不会忽前忽后。
+    const z = i * (gap * e + 2.5) - ((n - 1) / 2) * (gap * Math.max(0, ex) + 2.5);
     el.style.transform = `translateZ(${z.toFixed(2)}px)`;
     const t = tags[i];
     if (!t) return;
