@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA · 厚卡样图</title>
+<style>
+  :root { --bg: #14112a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(70% 60% at 50% 40%, #2a2252 0%, #14112a 70%, #0b0918 100%); color: #f4f1ff; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; overflow: hidden; }
+  h1 { margin: 28px 0 4px; text-align: center; font-size: 22px; letter-spacing: 0.08em; }
+  p.sub { margin: 0; text-align: center; font-size: 13px; color: rgba(228, 222, 250, 0.6); }
+  .row { display: flex; justify-content: center; align-items: center; gap: 46px; height: calc(100% - 150px); perspective: 1300px; flex-wrap: wrap; padding: 0 20px; }
+  .slot { display: grid; justify-items: center; gap: 22px; }
+  .tag { font-size: 13px; letter-spacing: 0.06em; color: rgba(240, 236, 255, 0.82); text-align: center; line-height: 1.6; }
+  .tag b { display: block; font-size: 15px; }
+
+  /* 卡片：一叠圆角薄片堆出真实厚度，正面在最上，背面在最下 */
+  .card { --w: 210px; --h: 294px; --r: 16px; position: relative; width: var(--w); height: var(--h); transform-style: preserve-3d; cursor: grab; }
+  .card.common { --fw: 7px; } .card.rare, .card.holo, .card.ultra { --fw: 8px; } .card.secret { --fw: 10px; }
+  .slice { position: absolute; inset: 0; border-radius: var(--r); }
+  .face { position: absolute; inset: 0; border-radius: var(--r); overflow: hidden; backface-visibility: hidden; }
+
+  /* ── 边材 ── */
+  /* 普通：奶白卡纸芯 */
+  .common .slice { background: linear-gradient(90deg, #d9cdbb, #f3ece0 50%, #cdbfab); }
+  /* 稀有：拉丝银 —— 亮带随角度滑动 */
+  .rare .slice {
+    background:
+      linear-gradient(calc(100deg + var(--ang) * 1deg), #6f7680 0%, #c9ced6 22%, #ffffff calc(40% + var(--sx) * 1%), #9aa1ab 58%, #e8ebef 78%, #7b828c 100%);
+  }
+  /* 闪卡 / 超稀有 / 秘藏：镭射炫彩边 —— 色相随角度流动 */
+  .holo .slice, .ultra .slice, .secret .slice {
+    background:
+      linear-gradient(115deg, rgba(255,255,255,.55), transparent 30%, transparent 70%, rgba(255,255,255,.45)),
+      conic-gradient(from calc(var(--ang) * 3deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6);
+  }
+
+  /* ── 正面 ── */
+  .front { transform: translateZ(calc(var(--t) / 2)); background: #221d42; }
+  .back { transform: rotateY(180deg) translateZ(calc(var(--t) / 2)); background: radial-gradient(circle at 50% 46%, #3a2f78, #1c1740 70%); display: grid; place-items: center; }
+  .back svg { width: 34%; fill: #ffcf8a; opacity: .9; filter: drop-shadow(0 0 12px rgba(255, 207, 138, .6)); }
+  .back::after { content: 'NOVA COLLECTIBLE'; position: absolute; bottom: 12%; font: 600 10px/1 system-ui; letter-spacing: .3em; color: rgba(255, 255, 255, .5); }
+
+  /* 镶边：正面一圈框 */
+  .frame { position: absolute; inset: 0; border-radius: var(--r); padding: var(--fw); pointer-events: none;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .common .frame { background: linear-gradient(160deg, #fbf6ee, #e6dccb); }
+  .rare .frame { background: linear-gradient(calc(130deg + var(--ang) * 1deg), #7c838d, #f4f6f9 30%, #a7aeb8 48%, #ffffff calc(62% + var(--sx) * .6%), #8a919b 82%, #dfe3e8); }
+  .holo .frame, .ultra .frame { background: linear-gradient(rgba(255,255,255,.25), rgba(255,255,255,.1)), conic-gradient(from calc(var(--ang) * 3deg + 40deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
+  .secret .frame { background: linear-gradient(rgba(255,255,255,.2), rgba(255,255,255,.05)), conic-gradient(from calc(var(--ang) * 3deg + 40deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
+  /* 秘藏多一道金色内线 */
+  .secret .frame2 { position: absolute; inset: 10px; border-radius: calc(var(--r) - 8px); box-shadow: inset 0 0 0 2px #ffd88a, inset 0 0 12px rgba(255, 216, 138, .5); pointer-events: none; }
+  /* 框的立体感：内侧一圈暗线 + 外沿高光 */
+  .bevel { position: absolute; inset: 0; border-radius: var(--r); pointer-events: none;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.55), inset 0 0 0 calc(var(--fw) + 1px) transparent; }
+  .bevel::after { content: ''; position: absolute; inset: var(--fw); border-radius: calc(var(--r) - var(--fw) + 2px); box-shadow: inset 0 0 0 1px rgba(0,0,0,.35), inset 0 2px 6px rgba(0,0,0,.35); }
+
+  .art { position: absolute; inset: var(--fw); border-radius: calc(var(--r) - var(--fw) + 2px); overflow: hidden; display: grid; place-items: center; }
+  .art img { width: 84%; height: 84%; object-fit: contain; margin-top: -12%; filter: drop-shadow(0 14px 16px rgba(0,0,0,.35)); }
+  .chip { position: absolute; top: calc(var(--fw) + 8px); left: calc(var(--fw) + 8px); padding: 4px 10px; border-radius: 99px; background: rgba(14, 11, 34, .6); font-size: 12px; font-weight: 700; }
+  .rare .chip { color: #c9d0ff; } .holo .chip { color: #5ce6ff; } .ultra .chip { color: #ffcf5a; } .secret .chip { color: #ff9ee8; }
+  .plate { position: absolute; left: calc(var(--fw) + 8px); right: calc(var(--fw) + 8px); bottom: calc(var(--fw) + 8px); padding: 8px 11px; border-radius: 11px; background: rgba(14, 11, 34, .7); backdrop-filter: blur(6px); }
+  .plate b { display: block; font-size: 16px; } .plate small { font-size: 11px; color: rgba(255,255,255,.7); }
+  .foil { position: absolute; inset: 0; mix-blend-mode: color-dodge; opacity: calc(.1 + var(--ga) * .3);
+    background: linear-gradient(115deg, #ff7ae6, #ffcf5a, #5ce6ff, #9b8cff, #ff7ae6, #ffcf5a) calc(var(--sx) * 1%) 50% / 300% 300%; }
+  .common .foil, .rare .foil { display: none; }
+  .glare { position: absolute; inset: 0; mix-blend-mode: screen; opacity: var(--ga);
+    background: linear-gradient(105deg, transparent calc(var(--sx) * 1% - 22%), rgba(255,255,255,.6) calc(var(--sx) * 1%), transparent calc(var(--sx) * 1% + 22%)); }
+  .shadow { position: absolute; left: 10%; right: 10%; bottom: -34px; height: 24px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.55), transparent); filter: blur(4px); transform: translateZ(-60px); }
+  .hint { position: fixed; bottom: 18px; left: 0; right: 0; text-align: center; font-size: 12px; color: rgba(228,222,250,.5); }
+</style>
+</head>
+<body>
+<h1>厚卡样图 · 按稀有度镶边</h1>
+<p class="sub">卡有真实厚度（侧边能看到边材）；普通是卡纸芯，稀有镶拉丝银边，闪卡以上镶镭射炫彩边，秘藏再加一道金线、更厚</p>
+<div class="row" id="row"></div>
+<div class="hint">卡片会自己慢慢转；鼠标移上去或拖动可以自己转着看侧边</div>
+<script type="module">
+import { CARD_POOL } from '../src/cards-config.js';
+const SHOW = [
+  ['mochi', '普通', '奶白卡纸芯', 5],
+  ['blaze', '稀有', '拉丝银边', 7],
+  ['saturn', '闪卡', '镭射炫彩边', 8],
+  ['astral', '秘藏', '炫彩边 + 金线 · 最厚', 11],
+];
+const star = '<svg viewBox="0 0 100 100"><path d="M50 4 61.5 38.5 96 50 61.5 61.5 50 96 38.5 61.5 4 50 38.5 38.5Z"/></svg>';
+const row = document.getElementById('row');
+const cards = SHOW.map(([id, cn, desc, t], k) => {
+  const def = CARD_POOL.find((d) => d.id === id);
+  const slot = document.createElement('div');
+  slot.className = 'slot';
+  const n = Math.max(6, Math.round(t / 0.5));
+  let slices = '';
+  for (let i = 0; i <= n; i++) slices += `<div class="slice" style="transform: translateZ(${(-t / 2 + (t * i) / n).toFixed(2)}px)"></div>`;
+  slot.innerHTML = `
+    <div class="card ${def.rarity}" style="--t:${t}px">
+      <div class="shadow"></div>
+      ${slices}
+      <div class="face back">${star}</div>
+      <div class="face front">
+        <div class="art" style="background:${def.windowBg}"><img src="../${def.character.image}" alt=""></div>
+        <div class="foil"></div><div class="glare"></div>
+        <div class="frame"></div>${def.rarity === 'secret' ? '<div class="frame2"></div>' : ''}<div class="bevel"></div>
+        <span class="chip">${cn}</span>
+        <div class="plate"><b>${def.name}</b><small>${def.trait}</small></div>
+      </div>
+    </div>
+    <div class="tag"><b>${cn}</b>${desc}</div>`;
+  row.append(slot);
+  const el = slot.querySelector('.card');
+  const st = { el, phase: k * 1.3, hover: null, ry: 0, rx: 0 };
+  el.addEventListener('pointermove', (e) => { const r = el.getBoundingClientRect(); st.hover = [(e.clientX - r.left) / r.width - 0.5, (e.clientY - r.top) / r.height - 0.5]; });
+  el.addEventListener('pointerleave', () => (st.hover = null));
+  return st;
+});
+const still = new URLSearchParams(location.search).get('t');
+function frame(now) {
+  const time = still ? +still : now / 1000;
+  for (const c of cards) {
+    let ry = Math.sin(time * 0.55 + c.phase) * 38, rx = 10 + Math.sin(time * 0.4 + c.phase) * 6;
+    if (c.hover) { ry = c.hover[0] * 80; rx = -c.hover[1] * 50; }
+    c.ry += (ry - c.ry) * (still ? 1 : 0.08); c.rx += (rx - c.rx) * (still ? 1 : 0.08);
+    c.el.style.transform = `rotateX(${c.rx.toFixed(2)}deg) rotateY(${c.ry.toFixed(2)}deg)`;
+    c.el.style.setProperty('--ang', c.ry.toFixed(1));
+    c.el.style.setProperty('--sx', (50 + c.ry * 1.2).toFixed(1));
+    c.el.style.setProperty('--ga', (0.15 + Math.min(1, Math.abs(c.ry) / 40) * 0.55).toFixed(2));
+  }
+  if (!still) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
