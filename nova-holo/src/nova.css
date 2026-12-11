@@ -1093,6 +1093,16 @@ html[data-studio-light='day'] .hall-card {
 
 /* 真实覆膜：WebGL 逐像素算出的反光（光油 + 闪膜 + 碎钻），用「滤色」盖在正面最上面，文字都在它下面。
    有它时，正面原来的 CSS 高光 / 彩虹箔 / 框光由它接替（拆解分层和背面不变）；没有 WebGL 的设备保持原样 */
-.ins-gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; border-radius: inherit;
+.ins-gl, .ins-glb { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; border-radius: inherit;
   opacity: calc(var(--pv, 1) * var(--fin, 1)); }
 .ins-card.gl-on .ins-front .ins-glare, .ins-card.gl-on .ins-front .ins-foil, .ins-card.gl-on .ins-front .sl-sweep { display: none; }
+
+/* 三种形态：单片卡满版无框、纸芯白边；框卡框窄、卡薄；卡砖保持原样 */
+.hall-card.f-single, .ins-card.f-single { --rin: var(--rad, 24px); --edge: #e7e2d6; }
+.f-single :is(.hc-art, .ins-art) { box-shadow: none; }
+.f-single .sl-ticks, .f-single .sl-cap, .f-single .sl-rim { display: none; }
+.ins-card.f-framed { --rin: calc(var(--rad, 24px) * 0.55); }
+/* 卡背也由 WebGL 接替：光油 / 局部亮油 / 光栅。卡砖的星标在光栅画面里，不再单独印 */
+.ins-card.gl-on .ins-back .ins-glare { display: none; }
+.ins-card.gl-on.f-slab .ins-emblem { visibility: hidden; }
+.ins-card.gl-on.f-slab .ins-sheet { background: rgba(14, 11, 34, 0.72); }
