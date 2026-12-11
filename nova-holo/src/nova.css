@@ -678,20 +678,38 @@ html[data-studio-light='day'] .hall-card.locked .hc-art { background: repeating-
 .pm-actions button:focus-visible { outline: 2px solid var(--n-violet-deep); outline-offset: 2px; }
 
 /* ---------- 展馆 · 检视 ---------- */
-.hall-world, .hall-info, .hall-head { transition: opacity 0.45s ease, filter 0.45s ease; }
+.hall-world, .hall-info, .hall-head { transition: opacity 0.45s ease; }
+/* 只改透明度（交给合成器做），不用 blur：模糊整层卡片每帧都要重绘，退场会掉帧 */
 .hall-view.inspecting .hall-world,
 .hall-view.inspecting .hall-info,
-.hall-view.inspecting .hall-head { opacity: 0.22; filter: blur(2px) saturate(0.7); pointer-events: none; }
+.hall-view.inspecting .hall-head { opacity: 0.2; pointer-events: none; }
 .hall-card.is-lifted { visibility: hidden; }
 .hall-inspect {
   position: absolute;
   inset: 0;
   z-index: 800;
+}
+.hall-inspect::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   background: radial-gradient(60% 55% at 50% 50%, rgba(22, 18, 48, 0.2), rgba(10, 8, 24, 0.55));
-  animation: ins-fade 0.4s ease both;
+  animation: ins-fade 0.4s ease backwards; /* 不能用 both：会盖住退场的淡出过渡 */
+  transition: opacity 0.45s ease;
 }
 .hall-inspect[hidden] { display: none; }
-html[data-studio-light='day'] .hall-inspect { background: radial-gradient(60% 55% at 50% 50%, rgba(255, 255, 255, 0.1), rgba(60, 50, 100, 0.28)); }
+html[data-studio-light='day'] .hall-inspect::before { background: radial-gradient(60% 55% at 50% 50%, rgba(255, 255, 255, 0.1), rgba(60, 50, 100, 0.28)); }
+/* 退场：背景、名字栏、高光和提示一起淡出，让放大的卡慢慢变回轮盘里那张卡的样子 */
+.hall-inspect.closing::before { opacity: 0; }
+.ins-plate, .ins-face > .ins-glare, .ins-foil, .ins-face { transition: opacity 0.3s ease; }
+.hall-inspect.bare .ins-plate,
+.hall-inspect.bare .ins-glare,
+.hall-inspect.bare .ins-foil,
+.hall-inspect.closing .ins-plate,
+.hall-inspect.closing .ins-glare,
+.hall-inspect.closing .ins-foil,
+.hall-inspect.closing .ins-hint { opacity: 0 !important; }
+.hall-inspect.handoff .ins-wrap { opacity: 0; transition: opacity 0.16s linear; }
 @keyframes ins-fade { from { opacity: 0; } }
 .ins-wrap { position: absolute; perspective: 1400px; transform-origin: 50% 50%; will-change: transform; }
 .ins-card {

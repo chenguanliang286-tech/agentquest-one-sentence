@@ -394,7 +394,10 @@ function openInspect(i) {
   Object.assign(wrap.style, { left: `${R.cx - R.w / 2}px`, top: `${R.cy - R.h / 2}px`, width: `${R.w}px`, height: `${R.h}px` });
   insp = { i, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, edge: false, rarity: def.rarity, t0: performance.now() };
   inspectOpen(def.rarity);
+  layer.classList.remove('closing', 'handoff');
+  layer.classList.add('bare'); // 起飞时还是轮盘里那张卡的样子，名字栏和高光随后淡入
   layer.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.remove('bare')));
   root.classList.add('inspecting');
   cards[i].el.classList.add('is-lifted');
   const S = cardScreenRect(i);
@@ -410,29 +413,43 @@ function openInspect(i) {
   wakeInspect();
 }
 
+const CLOSE_MS = 480;
+
 function closeInspect() {
   if (!insp || insp.closing) return;
   insp.closing = true;
+  insp.drag = null;
   inspectClose();
-  insp.flipped = false; // 退场时转回正面
   const layer = root.querySelector('#hallInspect');
   const wrap = layer.querySelector('.ins-wrap');
   const R = inspectRect();
   const S = cardScreenRect(insp.i);
+  // 退场时角度由时间精确驱动：从当前角度（含翻到背面、倾斜）一路转回 0°，落地时正好摆正
+  let ry = insp.base + insp.gy;
+  ry = ((ry % 360) + 360) % 360;
+  if (ry > 180) ry -= 360;
+  insp.close = { t0: performance.now(), rx: insp.gx, ry };
   root.classList.remove('inspecting');
+  layer.classList.add('closing');
   const anim = wrap.animate(
     [
       { transform: 'none' },
       { transform: `translate(${S.cx - R.cx}px, ${S.cy - R.cy}px) rotate(${S.rot}deg) scale(${S.w / R.w}, ${S.h / R.h})` },
     ],
-    { duration: reduced ? 1 : 460, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' },
+    { duration: reduced ? 1 : CLOSE_MS, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'forwards' },
   );
   anim.onfinish = () => {
-    cards[insp.i].el.classList.remove('is-lifted');
-    layer.hidden = true;
-    anim.cancel();
-    insp = null;
-    root.querySelector('#hallStage').focus({ preventScroll: true });
+    // 交接：轮盘里的卡先在原位出现，再把放大层在它上面淡掉，避免一帧切换
+    const i = insp.i;
+    cards[i].el.classList.remove('is-lifted');
+    layer.classList.add('handoff');
+    setTimeout(() => {
+      layer.hidden = true;
+      layer.classList.remove('closing', 'handoff');
+      anim.cancel();
+      insp = null;
+      root.querySelector('#hallStage').focus({ preventScroll: true });
+    }, reduced ? 0 : 170);
   };
 }
 
@@ -510,6 +527,15 @@ function inspectFrame(now) {
   const dt = Math.min(0.033, (now - inspLast) / 1000);
   inspLast = now;
   const card = root.querySelector('#hallInspect .ins-card');
+  if (insp.close) {
+    // 退场：角度按时间缓动回 0，比飞行稍早一点摆正
+    const k = easeInOutCubic(clamp((now - insp.close.t0) / (CLOSE_MS * 0.85)));
+    const rx = insp.close.rx * (1 - k);
+    const ry = insp.close.ry * (1 - k);
+    card.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    if (k < 1) inspRaf = requestAnimationFrame(inspectFrame);
+    return;
+  }
   // 翻面：略带回弹的弹簧
   const goal = insp.flipped ? 180 : 0;
   const acc = 130 * (goal - insp.base) - 15 * insp.baseV;
@@ -721,7 +747,10 @@ export function hideHall() {
   if (!root) return;
   if (insp) {
     cards[insp.i].el.classList.remove('is-lifted');
-    root.querySelector('#hallInspect').hidden = true;
+    const layer = root.querySelector('#hallInspect');
+    layer.hidden = true;
+    layer.classList.remove('closing', 'handoff', 'bare');
+    layer.querySelector('.ins-wrap').getAnimations().forEach((an) => an.cancel());
     root.classList.remove('inspecting');
     insp = null;
   }
