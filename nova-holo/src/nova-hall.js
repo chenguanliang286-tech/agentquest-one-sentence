@@ -5,6 +5,7 @@
 import { CARD_POOL } from './cards-config.js';
 import { FUSE_NEED, RARITY_CN, EGG_PITY, getState, cardStock, canFuse } from './nova-store.js';
 import { eggSvg } from './nova-art.js';
+import { wheelTick, wheelSettle } from './nova-sfx.js';
 
 const N = CARD_POOL.length;
 const MODE_KEY = 'nova-hall-mode';
@@ -87,6 +88,7 @@ let offY = 0;
 let onFuse = () => {};
 let onTrial = () => {};
 let lastNearest = -1;
+let tickSlot = 0; // 上一次响「嗒」时停在哪一格
 
 try {
   morphTarget = morph = localStorage.getItem(MODE_KEY) === 'spot' ? 1 : 0;
@@ -650,6 +652,7 @@ function frame(now) {
       pos = glide.to;
       speed = 0;
       gliding = false;
+      if (glide.w === GLIDE_W) wheelSettle();
     }
   } else if (!dragging) speed = 0;
   if (dragging && samples.length > 1) {
@@ -658,6 +661,12 @@ function frame(now) {
     speed = b.t > a.t ? ((b.x - a.x) / (b.t - a.t)) * 1000 : speed;
   }
   vel = clamp(speed * 0.09, -1, 1);
+  // 每有一张卡转过中线，就响一声轮盘的「嗒」
+  const slot = Math.round(pos);
+  if (slot !== tickSlot) {
+    tickSlot = slot;
+    wheelTick(speed);
+  }
   if (morph !== morphTarget) {
     const k = reduced ? 1 : clamp((now - morphT0) / 1100);
     morph = lerp(morphFrom, morphTarget, k);
@@ -682,6 +691,7 @@ export function initHall(opts) {
   // 默认停在第一张已收录的卡上
   const first = CARD_POOL.findIndex((d) => cardStock(d.id).total > 0);
   pos = target = glide.to = first > 0 ? first : 0;
+  tickSlot = Math.round(pos);
 }
 
 export function showHall() {
