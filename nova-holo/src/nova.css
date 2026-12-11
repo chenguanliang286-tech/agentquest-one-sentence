@@ -1014,16 +1014,16 @@ html[data-studio-light='day'] .ins-card.locked .ins-art-bg { background: repeati
 .hall-card, .ins-card { --bb: calc(var(--bw, 0px) * 1.7); --rin: calc(var(--rad, 24px) * 0.42); }
 .hall-card.r-common, .ins-card.r-common { --metal: linear-gradient(150deg, #34353c, #25262c 55%, #2e2f36); --edge: #222329; --sc: 255, 255, 255; }
 .hall-card.r-rare, .ins-card.r-rare { --sc: 255, 255, 255;
-  --metal: linear-gradient(160deg, #fbfbfc, #b4bbc4 18%, #555c66 34%, #e3e7eb 48%, #8a919b 66%, #f7f8f9 84%, #a9b0b9) clamp(0%, calc(50% + var(--ry, 0) * 2.2%), 100%) clamp(0%, calc(50% - var(--rx, 0) * 2.2%), 100%) / 240% 240%;
-  --edge: linear-gradient(180deg, #f4f5f7, #9aa1ab 22%, #3d434b 40%, #d9dde2 55%, #7d848e 75%, #eef0f2) 0 clamp(0%, calc(50% - var(--rx, 0) * 3%), 100%) / 100% 260%; }
+  --metal: linear-gradient(160deg, #c3c8cf, #9aa1aa 35%, #b3b9c1 62%, #8d949d);
+  --edge: #5d636b; }
 .hall-card:is(.r-holo, .r-ultra, .r-secret), .ins-card:is(.r-holo, .r-ultra, .r-secret) { --metal: linear-gradient(150deg, #24242a, #16161b 55%, #202026); }
 .hall-card:is(.r-holo, .r-secret), .ins-card:is(.r-holo, .r-secret) { --sc: 255, 255, 255;
-  --edge: linear-gradient(180deg, #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6, #ffcf5a, #7dffb0) 0 clamp(0%, calc(50% + var(--ry, 0) * 2.5% - var(--rx, 0) * 2%), 100%) / 100% 300%; }
+  --edge: #25262c; }
 .hall-card.r-ultra, .ins-card.r-ultra { --sc: 255, 244, 214;
-  --edge: linear-gradient(180deg, #fff4cf, #c99a3f 22%, #6b4a17 40%, #f3d27e 56%, #a47a2c 76%, #fff1c4) 0 clamp(0%, calc(50% - var(--rx, 0) * 3%), 100%) / 100% 260%; }
-.hall-card.r-holo, .ins-card.r-holo { --rimw: calc(var(--bw, 0px) * 0.2); --rimc: linear-gradient(105deg, transparent calc(var(--fx, 30%) - 7%), rgba(255,255,255,.95) var(--fx, 30%), transparent calc(var(--fx, 30%) + 7%)), conic-gradient(from calc(var(--ry, 0) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
-.hall-card.r-ultra, .ins-card.r-ultra { --rimw: calc(var(--bw, 0px) * 0.2); --rimc: linear-gradient(105deg, transparent calc(var(--fx, 30%) - 7%), rgba(255,250,230,.95) var(--fx, 30%), transparent calc(var(--fx, 30%) + 7%)), linear-gradient(calc(120deg + var(--ry, 0) * 2deg), #8a6a2a, #ffe7a3 40%, #c9993f 60%, #fff3c9 80%, #8a6a2a); }
-.hall-card.r-secret, .ins-card.r-secret { --rimw: calc(var(--bw, 0px) * 0.27); --rimc: linear-gradient(105deg, transparent calc(var(--fx, 30%) - 7%), rgba(255,255,255,.95) var(--fx, 30%), transparent calc(var(--fx, 30%) + 7%)), conic-gradient(from calc(var(--ry, 0) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
+  --edge: #4a3816; }
+.hall-card.r-holo, .ins-card.r-holo { --rimw: calc(var(--bw, 0px) * 0.2); --rimc: linear-gradient(135deg, #8d93a0, #c9ccd4 50%, #80868f); }
+.hall-card.r-ultra, .ins-card.r-ultra { --rimw: calc(var(--bw, 0px) * 0.2); --rimc: linear-gradient(135deg, #8a6a2a, #e3c27a 45%, #b48a3a 70%, #7a5c22); }
+.hall-card.r-secret, .ins-card.r-secret { --rimw: calc(var(--bw, 0px) * 0.27); --rimc: linear-gradient(135deg, #8d93a0, #c9ccd4 50%, #80868f); }
 
 /* 框本身：卡片底色就是框的材质，卡画缩进成窗口 */
 .hall-card { background: var(--metal);
@@ -1084,23 +1084,15 @@ html[data-studio-light='day'] .hall-card {
 .ins-edge { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
 .ins-edge > i { position: absolute; inset: 0; border-radius: var(--rad, 24px);
   background:
-    linear-gradient(90deg, rgba(var(--sc), var(--sl, 0)) 0 3px, rgba(var(--sc), 0) 7px calc(100% - 7px), rgba(var(--sc), var(--sr, 0)) calc(100% - 3px)),
-    linear-gradient(180deg, rgba(var(--sc), var(--st, 0)) 0 3px, rgba(var(--sc), 0) 7px calc(100% - 7px), rgba(var(--sc), var(--sb, 0)) calc(100% - 3px)),
+    var(--gl, none) left top / 3px 100% no-repeat,
+    var(--gr, none) right top / 3px 100% no-repeat,
+    var(--gt, none) left top / 100% 3px no-repeat,
+    var(--gb, none) left bottom / 100% 3px no-repeat,
     var(--edge); }
 .ins-card.exploding .ins-edge { display: none; }
 
-/* 工艺：印在卡画里、角色下面（over 那份只留一点在角色身上），光的位置与高光共用 --fx / --gy */
-.ins-craft { position: absolute; inset: 0; pointer-events: none; opacity: var(--pv, 1); }
-.ins-craft.over { opacity: calc(var(--pv, 1) * .35); }
-.ins-craft > i { position: absolute; inset: 0; display: none; }
-.ins-card.locked .ins-craft { display: none; }
-.c-glitter .ins-craft .g1, .c-glitter .ins-craft .g2, .c-laser .ins-craft .laser, .c-brush .ins-craft .brush, .c-silk .ins-craft .silk { display: block; }
-.ins-craft .g1 { background: var(--glit) calc(var(--ry, 0) * 1.2px) calc(var(--rx, 0) * 1.2px) / 220px; mix-blend-mode: color-dodge; opacity: .5; }
-.ins-craft .g2 { background: var(--glit) calc(var(--ry, 0) * -1.8px + 37px) calc(var(--rx, 0) * -1.8px + 11px) / 160px; mix-blend-mode: color-dodge;
-  -webkit-mask: radial-gradient(40% 32% at var(--fx) var(--gy), #000, transparent 75%); mask: radial-gradient(40% 32% at var(--fx) var(--gy), #000, transparent 75%); }
-.ins-craft .laser { mix-blend-mode: color-dodge; opacity: calc(.25 + var(--fa) * .45);
-  background: repeating-linear-gradient(115deg, #ff5ec4, #ffd55a 7%, #6dffb3 14%, #5cd6ff 21%, #a98bff 28%, #ff5ec4 35%) clamp(0%, calc(50% + var(--ry, 0) * 1.6%), 100%) clamp(0%, calc(50% + var(--rx, 0) * 2%), 100%) / 300% 300% no-repeat;
-  -webkit-mask: radial-gradient(70% 60% at var(--fx) var(--gy), #000 0%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.08) 100%); mask: radial-gradient(70% 60% at var(--fx) var(--gy), #000 0%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.08) 100%); }
-.ins-craft .brush { mix-blend-mode: overlay; opacity: .9; background: repeating-linear-gradient(90deg, rgba(255,255,255,.10) 0 1px, rgba(0,0,0,.06) 1px 2px, transparent 2px 3px); }
-.ins-craft .silk { mix-blend-mode: soft-light; opacity: .9;
-  background: repeating-linear-gradient(150deg, rgba(255,255,255,0) 0 6%, rgba(255,255,255,.7) 12%, rgba(255,255,255,0) 20% 26%) clamp(0%, calc(50% + var(--ry, 0) * 1.5%), 100%) clamp(0%, calc(50% + var(--rx, 0) * 1.5%), 100%) / 220% 220% no-repeat; }
+/* 真实覆膜：WebGL 逐像素算出的反光（光油 + 闪膜 + 碎钻），用「滤色」盖在正面最上面，文字都在它下面。
+   有它时，正面原来的 CSS 高光 / 彩虹箔 / 框光由它接替（拆解分层和背面不变）；没有 WebGL 的设备保持原样 */
+.ins-gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; border-radius: inherit;
+  opacity: calc(var(--pv, 1) * var(--fin, 1)); }
+.ins-card.gl-on .ins-front .ins-glare, .ins-card.gl-on .ins-front .ins-foil, .ins-card.gl-on .ins-front .sl-sweep { display: none; }

@@ -31,58 +31,323 @@ function slabParts(def) {
   return `<span class="sl-sweep"></span><span class="sl-rim"></span><span class="sl-ticks"></span>
     <span class="sl-cap"><i>◆ ${RCODE[def.rarity]}</i><b>NOVA-${n} // ${esc(def.name.toUpperCase())}</b><i>S01</i></span>`;
 }
-const craftLayers = (k) => `<span class="ins-craft ${k}"><i class="g1"></i><i class="g2"></i><i class="laser"></i><i class="brush"></i><i class="silk"></i></span>`;
-// 碎钻贴图：随机彩色亮点，生成一次
-let glitUrl = '';
-function glitter() {
-  if (glitUrl) return glitUrl;
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d');
-  let seed = 7;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 2200; i++) {
-    g.fillStyle = `hsla(${(rnd() * 360) | 0}, 90%, ${70 + rnd() * 30}%, ${0.35 + rnd() * 0.65})`;
-    g.beginPath();
-    g.arc(rnd() * 256, rnd() * 256, 0.35 + rnd() ** 3 * 1.6, 0, 7);
-    g.fill();
-  }
-  return (glitUrl = `url(${c.toDataURL()})`);
+
+/* ---------- 真实覆膜（WebGL 逐像素算反光） ----------
+   和样图 preview/real-foil.html 同一套：一盏左上主灯 + 右上弱灯，
+   覆膜光油（黑框哑光、窗口亮膜）、激光闪膜（反射光栅，对上角度才出彩）、
+   碎钻（每粒各自倾角，对上才闪）、拉丝（各向异性竖向光带）、金箔。
+   这层画布放在正面最上面，名字、角标、编号都在它下面。 */
+const VS = `attribute vec2 a; varying vec2 vUv; void main(){ vUv = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }`;
+const FS = `precision highp float;
+varying vec2 vUv;
+uniform sampler2D uMap;
+uniform vec2 uSize; uniform vec4 uWin; uniform float uPx;
+uniform vec3 uTx, uTy, uN, uEye, uL1, uL2;
+uniform int uMode; uniform float uK, uHoloBase, uRainGlit, uMatteBezel, uSilverBezel;
+float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec2 h2(vec2 p){ float a = h1(p); return vec2(a, h1(p + a + 17.1)); }
+vec3 spectral(float w){ float x = clamp((w - 400.) / 300., 0., 1.);
+  vec3 t = vec3(3.54541723, 2.86670055, 2.29421995) * (x - vec3(0.69548916, 0.49416934, 0.28269708));
+  return clamp(1. - t * t - vec3(0.02320775, 0.15936245, 0.53520021), 0., 1.); }
+// 反射光栅：返回这一点在这盏灯下衍射出来的颜色
+vec3 grating(vec3 L, vec3 V, float phi, float d){
+  vec3 s = L + V; vec2 st = vec2(dot(s, uTx), dot(s, uTy));
+  vec2 g = vec2(cos(phi), sin(phi));
+  float along = abs(dot(st, g)), perp = dot(st, vec2(-g.y, g.x));
+  float k = exp(-perp * perp / .03);
+  vec3 c = vec3(0.);
+  for (int m = 1; m <= 2; m++) { float lam = d * along / float(m); c += spectral(lam) * (lam > 380. && lam < 720. ? 1. : 0.) / float(m); }
+  return c * k;
 }
-// 侧边镜面：每片薄片当作圆角边上的一圈，法线随深度前后倾；按镜面反射算四条边此刻多亮
-const EDGE_LIGHTS = [[-0.55, -0.5, 0.67, 1], [0.6, -0.45, 0.66, 1], [0, -0.85, 0.53, 0.8], [0, 0.75, 0.66, 0.35]].map(([x, y, z, w]) => {
-  const l = Math.hypot(x, y, z);
-  return [x / l, y / l, z / l, w];
-});
-function lightEdges(card, rx, ry) {
-  const matte = card.classList.contains('r-common');
+void main(){
+  vec2 px = vUv * uSize;
+  vec3 P = uTx * (px.x - uSize.x * .5) + uTy * (px.y - uSize.y * .5);
+  vec3 V = normalize(uEye - P);
+  if (dot(uN, V) <= 0.) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
+  vec4 mp = texture2D(uMap, vUv) * uK;
+  float foil = mp.r, brush = mp.g, glit = mp.b;
+  bool inWin = px.x > uWin.x && px.y > uWin.y && px.x < uWin.z && px.y < uWin.w;
+  vec3 col = vec3(0.);
+  for (int i = 0; i < 2; i++) {
+    vec3 Lp = i == 0 ? uL1 : uL2; float wl = i == 0 ? 1. : .55;
+    vec3 L = normalize(Lp - P), Hh = normalize(L + V);
+    float nh = max(dot(uN, Hh), 0.), nv = max(dot(uN, V), 0.);
+    float fres = 1. + 3. * pow(1. - nv, 5.);
+    // 覆膜光油
+    float gloss;
+    if (inWin) gloss = pow(nh, 900.) * .55 + pow(nh, 90.) * .10 + pow(nh, 12.) * .025;
+    else if (uSilverBezel > .5) gloss = pow(nh, 400.) * .25 + pow(nh, 40.) * .05;
+    else gloss = uMatteBezel > .5 ? pow(nh, 10.) * .05 + pow(nh, 3.) * .02 : pow(nh, 60.) * .12;
+    col += vec3(gloss * fres) * wl;
+    // 激光闪膜
+    if (foil > .001 && (uMode == 2 || (uMode == 3 && uHoloBase > .5))) {
+      float phi, shard = 1.;
+      if (uMode == 2) phi = 0.74 + .14 * sin(px.y * .018 + px.x * .006);
+      else { // 碎冰纹：一块一块的小晶面，每块光栅方向不同
+        vec2 c = px / 7.; vec2 ip = floor(c); float best = 9.; vec2 id = ip;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = ip + vec2(x, y); vec2 q = o + h2(o) - c; float dd = dot(q, q); if (dd < best) { best = dd; id = o; } }
+        phi = 0.74 + .14 * sin(px.y * .018 + px.x * .006) + (h1(id + 3.7) - .5) * .9; shard = .45 + .55 * h1(id + 8.1);
+      }
+      vec3 dif = grating(L, V, phi, 760.) * .75;
+      float lines = uMode == 2 ? .82 + .18 * sin((px.x * .7071 - px.y * .7071) * 2.1) : 1.;
+      vec3 mirror = vec3(pow(nh, 300.) * .5);
+      col += (dif * lines * shard + mirror) * foil * wl;
+    }
+    // 金箔
+    if (foil > .001 && uMode == 3 && uHoloBase < .5) {
+      vec3 gold = vec3(1., .78, .42);
+      float grain = .85 + .15 * h1(floor(px * 1.5));
+      col += gold * (pow(nh, 220.) * .55 + pow(nh, 30.) * .09) * grain * foil * wl;
+    }
+    // 拉丝金属：横向拉丝 → 竖向长条高光
+    if (brush > .001) {
+      vec3 hc = vec3(dot(Hh, uTx), dot(Hh, uTy), max(dot(Hh, uN), .05));
+      float ax = .045, ay = .32;
+      float wd = exp(-((hc.x / hc.z) * (hc.x / hc.z) / (ax * ax) + (hc.y / hc.z) * (hc.y / hc.z) / (ay * ay)));
+      float row = h1(vec2(floor(px.y * 1.6), floor(px.x / 60.)));
+      col += vec3(.93, .95, 1.) * wd * (.55 + .45 * row) * .65 * brush * wl;
+    }
+    // 碎钻：每 4px 一粒，各自随机倾角，对上了才亮
+    if (glit > .001 && (uMode == 3)) {
+      vec2 cell = floor(px / 4.); vec2 fp = cell * 4. + .8 + h2(cell) * 2.4;
+      float r = .6 + h1(cell + 9.1) * .8, dd = length(px - fp);
+      float disc = smoothstep(r + uPx * .6, r * .3, dd);
+      if (disc > 0.) {
+        vec2 tl = (h2(cell + 5.3) - .5) * .9;
+        vec3 nf = normalize(uTx * tl.x + uTy * tl.y + uN);
+        float sp = pow(max(dot(nf, Hh), 0.), 500.);
+        vec3 tint = uRainGlit > .5 ? mix(vec3(1.), spectral(410. + 280. * h1(cell + 2.2)), .75) : vec3(1., .93, .78);
+        col += tint * sp * disc * 2.6 * glit * wl;
+      }
+    }
+  }
+  col = 1. - exp(-col * 1.15);
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+function makeGL(canvas) {
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: false, antialias: false });
+  if (!gl) return null;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+  const bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const a = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const U = new Proxy({}, { get: (_, n) => gl.getUniformLocation(pr, n) });
+  return { gl, U, tex };
+}
+
+// 闪膜分布图：R=激光/金箔，G=拉丝，B=碎钻。角色本身几乎不上膜（真实卡也是角色印白墨打底，背景才是闪膜）
+
+function mapVals(craft, r) {
+  const darkHolo = r === 'holo' || r === 'secret' ? 0.3 : r === 'ultra' ? 0.15 : 0;
+  switch (craft) {
+    case 'brush': return { bezel: [0, r === 'rare' ? 1 : 0.2, 0], rim: [0, 1, 0], win: [0, 0.45, 0], ch: [0, 0.05, 0] };
+    case 'laser': return { bezel: [darkHolo, 0, 0], rim: [1, 0, 0], win: [1, 0, 0], ch: [0.1, 0, 0] };
+    case 'glitter': return { bezel: [darkHolo, 0, 0.3], rim: [1, 0, 0.6], win: [0.85, 0, 1], ch: [0.08, 0, 0.06] };
+    default: return { bezel: [0, 0, 0], rim: [0, 0, 0], win: [0, 0, 0], ch: [0, 0, 0] };
+  }
+}
+
+const foil = { canvas: null, glx: null, mapW: 0, mapH: 0, key: '' };
+function foilCanvas() {
+  if (foil.canvas) return foil.canvas;
+  const c = document.createElement('canvas');
+  c.className = 'ins-gl';
+  c.setAttribute('aria-hidden', 'true');
+  foil.canvas = c;
+  try {
+    foil.glx = makeGL(c);
+  } catch (e) {
+    foil.glx = null;
+  }
+  return c;
+}
+function foilSize(w, h) {
+  const c = foil.canvas;
+  const dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(700000 / Math.max(1, w * h)));
+  const cw = Math.round(w * dpr);
+  const ch = Math.round(h * dpr);
+  if (c.width !== cw || c.height !== ch) {
+    c.width = cw;
+    c.height = ch;
+    foil.glx?.gl.viewport(0, 0, cw, ch);
+  }
+  foil.dpr = dpr;
+}
+function foilClearMap() {
+  if (!foil.glx) return;
+  const { gl, tex } = foil.glx;
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  foil.key = '';
+}
+// 闪膜分布图：按此刻正面的真实排版画（外框 / 彩边 / 窗口 / 角色轮廓），角色本身几乎不上膜
+function foilBuildMap(card, def, locked) {
+  if (!foil.glx) return;
+  const front = card.querySelector('.ins-front');
+  const W = front.offsetWidth;
+  const H = front.offsetHeight;
+  const key = `${def.id}|${locked}|${W}x${H}`;
+  if (key === foil.key) return;
+  const img = front.querySelector('.ins-art img');
+  if (!img || !img.complete || !img.naturalWidth) return; // 图还没解码，下一帧再试
+  const bw = parseFloat(card.style.getPropertyValue('--bw')) || 0;
+  const bb = bw * 1.7;
+  const rad = parseFloat(card.style.getPropertyValue('--rad')) || 24;
+  const rimw = { holo: 0.2, ultra: 0.2, secret: 0.27 }[def.rarity] * bw || 0;
+  const S = 2;
+  const mc = document.createElement('canvas');
+  mc.width = Math.round(W * S);
+  mc.height = Math.round(H * S);
+  const g = mc.getContext('2d');
+  g.setTransform(S, 0, 0, S, 0, 0);
+  const v = locked ? mapVals('silk', def.rarity) : mapVals(CRAFT[def.rarity], def.rarity);
+  const css = (a) => `rgb(${a.map((x) => Math.round(x * 255)).join(',')})`;
+  g.fillStyle = css(v.bezel);
+  g.fillRect(0, 0, W, H);
+  if (rimw) {
+    g.strokeStyle = css(v.rim);
+    g.lineWidth = rimw * 2;
+    g.beginPath();
+    g.roundRect(0, 0, W, H, rad);
+    g.stroke();
+  }
+  g.fillStyle = css(v.win);
+  g.beginPath();
+  g.roundRect(bw, bw, W - 2 * bw, H - bw - bb, rad * 0.42);
+  g.fill();
+  const art = front.querySelector('.ins-art');
+  const sc = Math.min(img.offsetWidth / img.naturalWidth, img.offsetHeight / img.naturalHeight);
+  const iw = img.naturalWidth * sc;
+  const ih = img.naturalHeight * sc;
+  const ix = art.offsetLeft + img.offsetLeft + (img.offsetWidth - iw) / 2;
+  const iy = art.offsetTop + img.offsetTop + (img.offsetHeight - ih) / 2;
+  const o = document.createElement('canvas');
+  o.width = mc.width;
+  o.height = mc.height;
+  const og = o.getContext('2d');
+  og.setTransform(S, 0, 0, S, 0, 0);
+  og.drawImage(img, ix, iy, iw, ih);
+  og.globalCompositeOperation = 'source-in';
+  og.fillStyle = css(v.ch);
+  og.fillRect(0, 0, W, H);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(o, 0, 0);
+  const { gl, tex } = foil.glx;
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mc);
+  foil.key = key;
+  foil.t0 = performance.now(); // 闪膜在 0.35 秒里淡入
+}
+// 灯和眼睛：灯的距离按卡宽等比（与样图 300px 宽卡同比例），眼睛就是 .ins-wrap 的透视距离
+const PERSP = 1400;
+const rotOf = (rx, ry) => {
   const a = (rx * Math.PI) / 180;
   const b = (ry * Math.PI) / 180;
-  const rot = (x, y, z) => {
-    const x1 = x * Math.cos(b) + z * Math.sin(b);
-    const z1 = -x * Math.sin(b) + z * Math.cos(b);
-    return [x1, y * Math.cos(a) - z1 * Math.sin(a), y * Math.sin(a) + z1 * Math.cos(a)];
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  return ([x, y, z]) => {
+    const x1 = x * cb + z * sb;
+    const z1 = -x * sb + z * cb;
+    return [x1, y * ca - z1 * sa, y * sa + z1 * ca];
   };
-  const L = EDGE_LIGHTS[0];
-  const shade = ([nx, ny, nz]) => {
-    if (nz <= 0) return 0;
-    if (matte) return 0.04 + 0.12 * Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
-    const r = [2 * nz * nx, 2 * nz * ny, 2 * nz * nz - 1];
-    let v = 0;
-    for (const [x, y, z, w] of EDGE_LIGHTS) {
-      const c = Math.max(0, r[0] * x + r[1] * y + r[2] * z);
-      v += w * (c ** 40 + 0.35 * c ** 6);
-    }
-    return Math.min(1, v);
+};
+const lights = (w) => {
+  const k = w / 300;
+  return [[-0.55 * 1300 * k, -0.5 * 1300 * k, 0.67 * 1300 * k], [0.6 * 1500 * k, -0.45 * 1500 * k, 0.66 * 1500 * k]];
+};
+function drawFoil(card, def, rx, ry) {
+  if (!foil.glx) return;
+  const { gl, U } = foil.glx;
+  const W = card.offsetWidth;
+  const H = card.offsetHeight;
+  const bw = parseFloat(card.style.getPropertyValue('--bw')) || 0;
+  const T = parseFloat(card.style.getPropertyValue('--T')) || 0;
+  foilSize(W, H);
+  const R = rotOf(rx, ry);
+  const off = R([0, 0, T / 2 + 1]);
+  const rel = (p) => p.map((x, i) => x - off[i]);
+  const [L1, L2] = lights(W);
+  gl.uniform1i(U.uMap, 0);
+  gl.uniform2f(U.uSize, W, H);
+  gl.uniform4f(U.uWin, bw, bw, W - bw, H - bw * 1.7);
+  gl.uniform1f(U.uPx, 1 / foil.dpr);
+  gl.uniform3fv(U.uTx, R([1, 0, 0]));
+  gl.uniform3fv(U.uTy, R([0, 1, 0]));
+  gl.uniform3fv(U.uN, R([0, 0, 1]));
+  gl.uniform3fv(U.uEye, rel([0, 0, PERSP]));
+  gl.uniform3fv(U.uL1, rel(L1));
+  gl.uniform3fv(U.uL2, rel(L2));
+  const craft = card.classList.contains('locked') ? 'silk' : CRAFT[def.rarity];
+  gl.uniform1f(U.uK, clamp((performance.now() - (foil.t0 || 0)) / 350));
+  gl.uniform1i(U.uMode, { silk: 0, brush: 1, laser: 2, glitter: 3 }[craft]);
+  gl.uniform1f(U.uHoloBase, def.rarity === 'ultra' ? 0 : 1);
+  gl.uniform1f(U.uRainGlit, def.rarity === 'ultra' ? 0 : 1);
+  gl.uniform1f(U.uMatteBezel, def.rarity === 'rare' ? 0 : 1);
+  gl.uniform1f(U.uSilverBezel, def.rarity === 'rare' ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// 侧边：一圈实心金属。圆角边轮廓（最前/最后的薄片法线前后倾约 57°），沿每条边取 9 个点，
+// 每点用真实位置算视线和点光源的镜面反射 → 高光是边上一小段会滑动的亮光，而不是整条边一起亮
+const vnorm = (v) => {
+  const l = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const hslRgb = (h, s, l) => {
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return [f(0), f(8), f(4)].map((x) => Math.round(x * 255));
+};
+const EDGE_TINT = { common: [190, 192, 200], rare: [246, 248, 252], ultra: [255, 224, 158], holo: 'film', secret: 'film' };
+function lightEdges(card, rx, ry) {
+  const rarity = (card.className.match(/r-(\w+)/) || [])[1] || 'common';
+  const matte = rarity === 'common';
+  const tint = EDGE_TINT[rarity];
+  const W = card.offsetWidth;
+  const H = card.offsetHeight;
+  const T = parseFloat(card.style.getPropertyValue('--T')) || 0;
+  const rot = rotOf(rx, ry);
+  const eye = [0, 0, PERSP];
+  const Ls = lights(W);
+  const env = (p, n) => {
+    const v = vnorm([eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]]);
+    const nv = vdot(n, v);
+    if (nv <= 0) return 0;
+    const r = [2 * nv * n[0] - v[0], 2 * nv * n[1] - v[1], 2 * nv * n[2] - v[2]];
+    let s = matte ? 0.03 : 0.08 * Math.max(0, -r[1]);
+    Ls.forEach((Lp, i) => {
+      const w = i ? 0.55 : 1;
+      const l = vnorm([Lp[0] - p[0], Lp[1] - p[1], Lp[2] - p[2]]);
+      if (matte) s += w * 0.15 * Math.max(0, vdot(n, l));
+      else {
+        const c = Math.max(0, vdot(r, l));
+        s += w * (c ** 260 * 1.2 + c ** 30 * 0.22);
+      }
+    });
+    return Math.min(1, s);
   };
+  const K = 9;
+  const sides = [['gl', -1, 0, 180], ['gr', 1, 0, 180], ['gt', 0, -1, 90], ['gb', 0, 1, 90]];
   for (const el of card.querySelectorAll('.ins-edge > i')) {
-    const th = +el.dataset.d;
-    const c = Math.cos(th);
-    const sz = Math.sin(th);
-    el.style.setProperty('--sl', shade(rot(-c, 0, sz)).toFixed(3));
-    el.style.setProperty('--sr', shade(rot(c, 0, sz)).toFixed(3));
-    el.style.setProperty('--st', shade(rot(0, -c, sz)).toFixed(3));
-    el.style.setProperty('--sb', shade(rot(0, c, sz)).toFixed(3));
+    const d = +el.dataset.d;
+    const z = (d * T) / 2;
+    for (const [k, sx, sy, ang] of sides) {
+      const n = rot([sx * Math.cos(d), sy * Math.cos(d), Math.sin(d)]);
+      let stops = '';
+      for (let i = 0; i < K; i++) {
+        const t = i / (K - 1);
+        const along = sx ? (t - 0.5) * H : (t - 0.5) * W;
+        const p = rot([sx ? (sx * W) / 2 : along, sy ? (sy * H) / 2 : along, z]);
+        const b = env(p, n);
+        const c = tint === 'film' ? hslRgb(200 + 110 * d + 70 * t, 0.55, 0.78) : tint;
+        stops += `${i ? ',' : ''}rgba(${c[0]},${c[1]},${c[2]},${b.toFixed(3)}) ${(t * 100).toFixed(1)}%`;
+      }
+      el.style.setProperty('--' + k, `linear-gradient(${ang}deg,${stops})`);
+    }
   }
 }
 
@@ -412,9 +677,7 @@ function faceFront(def, total) {
   return `
     <span class="ins-art">
       <span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span>
-      ${craftLayers('under')}
       <img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false">
-      ${craftLayers('over')}
     </span>
     <span class="hc-sheen"></span>${slabParts(def)}
     <span class="ins-foil"></span><span class="ins-glare"></span>
@@ -575,8 +838,16 @@ function openInspect(i) {
   const layer = root.querySelector('#hallInspect');
   const card = layer.querySelector('.ins-card');
   card.className = `ins-card r-${def.rarity} c-${CRAFT[def.rarity]}${total ? '' : ' locked'}`;
-  card.style.setProperty('--glit', glitter());
   card.querySelector('.ins-front').innerHTML = faceFront(def, total);
+  // 覆膜画布：放在正面最上面，盖住卡画、名字、角标和编号
+  const gl = foilCanvas();
+  card.classList.toggle('gl-on', !!foil.glx);
+  if (foil.glx) {
+    card.querySelector('.ins-front').append(gl);
+    const R0 = inspectRect();
+    foilSize(R0.w, R0.h);
+    foilClearMap();
+  }
   card.querySelector('.ins-back').innerHTML = faceBack(def, total);
   card.querySelector('.ins-layers').innerHTML = layersHtml(def, total);
   card.classList.remove('exploding');
@@ -917,7 +1188,14 @@ function inspectFrame(now) {
 function slabLight(card, rx, ry) {
   card.style.setProperty('--ry', ry.toFixed(2));
   card.style.setProperty('--rx', rx.toFixed(2));
-  if (!card.classList.contains('exploding')) lightEdges(card, rx, ry);
+  if (card.classList.contains('exploding')) return;
+  lightEdges(card, rx, ry);
+  if (foil.glx && insp) {
+    const def = CARD_POOL[insp.i];
+    // 排版定型（飞到位）后才按真实排版生成闪膜分布图；之前只有覆膜光油
+    if (insp.p >= 1 && !insp.fly) foilBuildMap(card, def, card.classList.contains('locked'));
+    if (Math.cos((ry * Math.PI) / 180) > -0.05) drawFoil(card, def, rx, ry);
+  }
 }
 
 /* ---------- 布局与绘制 ---------- */
