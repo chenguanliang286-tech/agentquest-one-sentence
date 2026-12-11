@@ -344,13 +344,16 @@ const preloadedImages = [
   'assets/brand/stage-light.webp',
   MASCOT_CONFIG.image,
   ...CARD_POOL.flatMap((c) => [c.fullArtImage, c.character?.image].filter(Boolean)),
-].map((src) => {
-  const img = new Image();
-  img.src = src;
-  img.decode?.().catch(() => {});
-  return img;
-});
-void preloadedImages;
+];
+// 性能：卡包上的角色图（index.html 里已高优先级预加载）先到；其余卡图等页面空闲后再慢慢预取
+const preloadRest = () =>
+  preloadedImages.forEach((src) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = src;
+  });
+if (document.readyState === 'complete') (window.requestIdleCallback || setTimeout)(preloadRest, { timeout: 2000 });
+else addEventListener('load', () => (window.requestIdleCallback || setTimeout)(preloadRest, { timeout: 2000 }), { once: true });
 
 /* ---------- 阻尼弹簧求解器 ---------- */
 class SpringValue {
@@ -564,6 +567,7 @@ let confettiBits = [];
 let sparkParticles = [];
 let shockRings = [];
 let confettiDirty = false;
+let confettiShown = true;
 let clockSec = 0;
 let lastFrameMs = performance.now();
 let openedAtSec = 0;
@@ -2468,6 +2472,12 @@ function tick(nowMs) {
     confettiDirty = true;
     return true;
   });
+
+  // 性能：画布上什么都没有时把这块全屏画布藏起来，合成器就不用每帧再叠一层 2× 分辨率的透明图
+  if (confettiDirty !== confettiShown) {
+    confettiShown = confettiDirty;
+    confettiCanvas.style.visibility = confettiShown ? '' : 'hidden';
+  }
 
   requestAnimationFrame(tick);
 }

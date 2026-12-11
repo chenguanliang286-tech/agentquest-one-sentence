@@ -208,3 +208,30 @@ export function inspectGlint(rarity) {
   if (!a) return;
   chime(a, a.currentTime, CHORD[lv].map((f) => f * 1.5), 0.016 + lv * 0.006, 0.35 + lv * 0.1);
 }
+
+/* ---------- 拆解音效 ---------- */
+// 拆开：每层飘出时一声轻「嗖」，越往前的层音调越高；高级卡最后带本档的「叮」
+export function explodeOut(rarity, layers) {
+  const a = audio();
+  if (!a) return;
+  const lv = LEVEL[rarity] || 0;
+  const t = a.currentTime;
+  click(a, t, 2400, 0.05, 0.6); // 按钮那一下
+  for (let i = 0; i < layers; i++) {
+    const tt = t + 0.05 + i * 0.065;
+    swish(a, tt, 0.18, 800 + i * 260, 2400 + i * 380, 0.075);
+    chime(a, tt + 0.06, [880 * 2 ** (i / 6)], 0.012, 0.16);
+  }
+  if (lv) sparkle(a, t + 0.08 + layers * 0.065, lv, 0.75);
+}
+
+// 合起：收拢的「嗖」，最后干脆的「咔嗒」
+export function explodeIn() {
+  const a = audio();
+  if (!a) return;
+  const t = a.currentTime;
+  click(a, t, 2400, 0.05, 0.6);
+  swish(a, t + 0.02, 0.2, 2800, 900, 0.08);
+  click(a, t + 0.27, 1900, 0.13, 1.5);
+  click(a, t + 0.31, 1500, 0.05, 1.5);
+}

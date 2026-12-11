@@ -390,8 +390,9 @@ html[data-studio-light="day"] .stage-backdrop-light {
   position: absolute;
   inset: 0;
   background: var(--stage-noise) 0 0 / 180px 180px repeat;
-  opacity: var(--grain-opacity);
-  mix-blend-mode: overlay;
+  /* 性能：原来用 mix-blend-mode: overlay 叠在整个舞台上，卡包每动一帧都要把全屏重新混合一遍。
+     改成普通叠加、降低一点浓度，颗粒感几乎一样，但不再需要整屏重混合。 */
+  opacity: calc(var(--grain-opacity) * 0.55);
   pointer-events: none;
 }
 
@@ -450,8 +451,15 @@ html[data-studio-light="day"] .stage-backdrop-light {
   height: calc(var(--pack-h) * 1.28);
   translate: -50% -50%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, var(--peek-aura, rgba(255, 196, 56, 0.58)), transparent 74%);
-  filter: blur(22px);
+  /* 性能：去掉 blur(22px) 滤镜（光晕一变化就要整块重新模糊），改用本身就很柔的多段渐变 */
+  background: radial-gradient(
+    closest-side,
+    var(--peek-aura, rgba(255, 196, 56, 0.58)) 0%,
+    color-mix(in srgb, var(--peek-aura, rgba(255, 196, 56, 0.58)) 78%, transparent) 30%,
+    color-mix(in srgb, var(--peek-aura, rgba(255, 196, 56, 0.58)) 40%, transparent) 58%,
+    color-mix(in srgb, var(--peek-aura, rgba(255, 196, 56, 0.58)) 12%, transparent) 80%,
+    transparent 100%
+  );
   opacity: 0;
   scale: 0.86;
   pointer-events: none;

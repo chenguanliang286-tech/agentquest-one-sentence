@@ -5,7 +5,7 @@
 import { CARD_POOL } from './cards-config.js';
 import { FUSE_NEED, RARITY_CN, EGG_PITY, getState, cardStock, canFuse } from './nova-store.js';
 import { eggSvg } from './nova-art.js';
-import { wheelTick, wheelSettle, inspectOpen, inspectClose, inspectFlip, inspectEdge, inspectGlint } from './nova-sfx.js';
+import { wheelTick, wheelSettle, inspectOpen, inspectClose, inspectFlip, inspectEdge, inspectGlint, explodeOut, explodeIn } from './nova-sfx.js';
 
 const N = CARD_POOL.length;
 const MODE_KEY = 'nova-hall-mode';
@@ -126,8 +126,17 @@ function build() {
         <div class="ins-card" tabindex="0" role="button">
           <div class="ins-face ins-front"></div>
           <div class="ins-face ins-back"></div>
+          <div class="ins-layers"></div>
         </div>
       </div>
+      <button type="button" class="ins-explode" aria-pressed="false" aria-label="拆解卡片" title="拆解卡片">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect class="ix-a" x="4" y="9" width="14" height="18" rx="2.6"/>
+          <rect class="ix-b" x="9" y="7" width="14" height="18" rx="2.6"/>
+          <rect class="ix-c" x="14" y="5" width="14" height="18" rx="2.6"/>
+        </svg>
+      </button>
+      <div class="ins-tags" aria-hidden="true"></div>
       <p class="ins-hint">点卡片翻面 · 在卡上拖动看光泽 · 点空白处返回</p>
     </div>`;
   document.body.append(root);
@@ -323,6 +332,9 @@ function bind() {
 /* ---------- 检视：放大、翻面、拖动倾斜 ---------- */
 const TILT_Y = 26; // 拖动最多左右转 26°，永远翻不到背面
 const TILT_X = 20;
+const EX_RX = 50; // 拆开后向后躺下的角度
+const EX_RZ = -26; // 拆开后在平面内转的角度
+const EX_TILT = 2.2; // 拆开后可以转得更多
 
 function faceFront(def, total) {
   const locked = total === 0;
@@ -361,6 +373,34 @@ function faceBack(def, total) {
         <span><small>编号</small><b>${esc(def.serial)}</b></span>
       </span>
     </span>`;
+}
+
+// 拆解用的分层：从后往前。层数跟稀有度走，越稀有越多
+const HIGH = { holo: 1, ultra: 2, secret: 3 };
+function layersHtml(def, total) {
+  const locked = total === 0;
+  const lv = locked ? 0 : HIGH[def.rarity] || 0;
+  const img = esc(def.character?.image || 'assets/characters/mascot.png');
+  const L = [
+    ['base', '卡底', `<span class="ly-stock"></span><svg class="ly-star" viewBox="0 0 100 100"><path d="M50 6 61 39 94 50 61 61 50 94 39 61 6 50 39 39Z"/></svg>`],
+    ['paint', '卡面', `<span class="ly-art"><span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span></span>`],
+    ['char', '角色', `<span class="ly-figure"><img src="${img}" alt="" draggable="false"></span>`],
+  ];
+  if (lv >= 1) L.push(['foil', '闪膜', '<span class="ly-foil"></span>']);
+  if (lv >= 2) L.push(['dust', '星屑', '<span class="ly-dust"></span>']);
+  L.push([
+    'seal',
+    '卡封',
+    `<span class="ly-film"></span><span class="ins-glare"></span>
+     <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
+     ${total ? `<span class="hc-count">×${total}</span>` : ''}
+     <span class="ins-plate"><strong>${locked ? '？？？' : esc(def.name)}</strong><small>${locked ? '尚未收录' : esc(def.trait)}</small></span>`,
+  ]);
+  const n = L.length;
+  return L.map(
+    ([k, label, body], i) =>
+      `<div class="ins-layer ly-${k}" data-label="${label}"><div class="ly-body">${body}</div><i class="ly-anchor a-r"></i><i class="ly-anchor a-t"></i><i class="ly-anchor a-l"></i><i class="ly-anchor a-b"></i></div>`,
+  ).join('');
 }
 
 function inspectRect() {
@@ -438,6 +478,13 @@ function applyLook() {
   st.setProperty('--pill-op', clamp(1 - p * 1.6).toFixed(3));
   st.setProperty('--plate-op', smoothstep(0.3, 1, p).toFixed(3));
   st.setProperty('--plate-y', `${((1 - p) * 16).toFixed(1)}px`);
+  // 拆解按钮：宽屏放在卡片右下方，窄屏放在卡片正下方
+  const xb = layer.querySelector('.ins-explode');
+  const side = (innerWidth - R.w) / 2 > 96;
+  xb.style.left = `${side ? R.cx + R.w / 2 + 22 : R.cx - 26}px`;
+  xb.style.top = `${side ? R.cy + R.h / 2 - 52 : R.cy + R.h / 2 + 18}px`;
+  xb.style.opacity = smoothstep(0.55, 1, p).toFixed(3);
+  xb.style.pointerEvents = p > 0.9 && !insp.closing ? 'auto' : 'none';
   // 背景和轮盘的明暗也跟着同一个进度走
   layer.style.setProperty('--bd', p.toFixed(3));
   const dim = lerp(1, 0.2, p).toFixed(3);
@@ -455,9 +502,18 @@ function openInspect(i) {
   card.className = `ins-card r-${def.rarity}${total ? '' : ' locked'}`;
   card.querySelector('.ins-front').innerHTML = faceFront(def, total);
   card.querySelector('.ins-back').innerHTML = faceBack(def, total);
+  card.querySelector('.ins-layers').innerHTML = layersHtml(def, total);
+  layer.querySelector('.ins-tags').innerHTML = [...card.querySelectorAll('.ins-layer')]
+    .map((el) => `<span class="ly-tag">${el.dataset.label}</span>`)
+    .join('');
+  card.classList.remove('exploding');
+  const xb = layer.querySelector('.ins-explode');
+  xb.classList.remove('on');
+  xb.setAttribute('aria-pressed', 'false');
+  xb.setAttribute('aria-label', '拆解卡片');
   card.setAttribute('aria-label', `${total ? def.name : '未收录的卡'}，点一下翻面`);
   card.style.transform = 'none';
-  insp = { i, p: 0, fly: null, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, edge: false, rarity: def.rarity, t0: performance.now() };
+  insp = { i, p: 0, fly: null, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, edge: false, rarity: def.rarity, ex: 0, exV: 0, exploded: false, t0: performance.now() };
   inspectOpen(def.rarity);
   // 同一帧里：先把放大层摆成和原卡一模一样，再藏起原卡，所以起飞瞬间看不出替换
   applyLook();
@@ -470,6 +526,70 @@ function openInspect(i) {
   wakeInspect();
 }
 
+/* ---------- 拆解 ---------- */
+function setExplode(on) {
+  if (!insp || insp.closing || insp.exploded === on) return;
+  const layer = root.querySelector('#hallInspect');
+  const card = layer.querySelector('.ins-card');
+  const xb = layer.querySelector('.ins-explode');
+  const hint = layer.querySelector('.ins-hint');
+  insp.exploded = on;
+  xb.classList.toggle('on', on);
+  xb.setAttribute('aria-pressed', String(on));
+  xb.setAttribute('aria-label', on ? '合起卡片' : '拆解卡片');
+  xb.title = on ? '合起卡片' : '拆解卡片';
+  if (on) {
+    insp.flipped = false; // 拆的是正面这一叠
+    card.classList.add('exploding');
+    explodeOut(insp.rarity, card.querySelectorAll('.ins-layer').length);
+    hint.textContent = '拖动转着看每一层 · 点卡片或按钮合起';
+    hint.classList.remove('gone');
+  } else {
+    explodeIn();
+    hint.classList.add('gone');
+  }
+  wakeInspect();
+}
+
+// ex：0 = 合在一起，1 = 完全拆开。前面的层先动，后面的层稍晚一点跟上
+function paintLayers(ex) {
+  const card = root.querySelector('#hallInspect .ins-card');
+  const els = card.querySelectorAll('.ins-layer');
+  const n = els.length;
+  const gap = card.offsetHeight * 0.19;
+  const tags = root.querySelectorAll('#hallInspect .ins-tags .ly-tag');
+  const s = 0.08;
+  const md = s * (n - 1);
+  els.forEach((el, i) => {
+    const e = Math.max(0, Math.min(ex, ex * (1 + md) - (n - 1 - i) * s));
+    const z = (i - (n - 1) / 2) * gap * e + i * 0.6;
+    el.style.transform = `translateZ(${z.toFixed(2)}px)`;
+    const t = tags[i];
+    if (!t) return;
+    const op = smoothstep(0.55, 1, e);
+    t.style.opacity = op.toFixed(3);
+    if (op > 0) {
+      // 标签画在屏幕平面上：取每层右侧锚点投影后的位置，文字始终正对你
+      // 四条边的中点里，挑屏幕上最靠右的那个，标签总是挂在这一层的外侧
+      let r = null;
+      for (const an of el.querySelectorAll('.ly-anchor')) {
+        const q = an.getBoundingClientRect();
+        if (!r || q.left > r.left) r = q;
+      }
+      const x = Math.min(r.left + 18, innerWidth - t.offsetWidth - 10);
+      t.style.transform = `translate(${x.toFixed(1)}px, ${(r.top - t.offsetHeight / 2).toFixed(1)}px)`;
+    }
+  });
+  if (ex < 0.002 && !insp?.exploded) card.classList.remove('exploding');
+}
+
+// 拆开时：卡片向后躺成斜俯视（rotateX），再在自身平面里转一个角（rotateZ），各层沿法线向上飘起。
+// 拆开后左右拖动像转盘一样转这一叠，上下拖动改变俯视角度。
+const cardTransform = (rx, ry, ex, spin = 0) =>
+  ex > 0.0005
+    ? `scale(${(1 - 0.26 * ex).toFixed(4)}) rotateX(${rx.toFixed(2)}deg) rotateY(${(ry * (1 - Math.min(ex, 1))).toFixed(2)}deg) rotateZ(${(ex * EX_RZ + spin).toFixed(2)}deg)`
+    : `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+
 function closeInspect() {
   if (!insp || insp.closing) return;
   insp.closing = true;
@@ -479,7 +599,9 @@ function closeInspect() {
   let ry = insp.base + insp.gy;
   ry = ((ry % 360) + 360) % 360;
   if (ry > 180) ry -= 360;
-  insp.close = { rx: insp.gx, ry, p0: insp.p };
+  insp.close = { rx: clamp(insp.gx + insp.ex * EX_RX, -60, 72), ry, p0: insp.p, ex: insp.ex, spin: insp.gy * Math.min(insp.ex, 1) * 1.5 };
+  insp.exploded = false;
+  root.querySelector('#hallInspect .ins-explode').classList.remove('on');
   root.querySelector('#hallInspect .ins-hint').classList.add('gone');
   flyTo(0, CLOSE_MS, easeInOutCubic);
   wakeInspect();
@@ -513,10 +635,11 @@ function bindInspect() {
     const dy = e.clientY - insp.drag.y;
     insp.drag.moved = Math.max(insp.drag.moved, Math.hypot(dx, dy));
     // 柔性上限：拖得越远越难再转，最多 ±26° / ±20°
-    insp.ty = TILT_Y * Math.tanh(dx / 140);
-    insp.tx = -TILT_X * Math.tanh(dy / 160);
+    const wide = insp.exploded ? EX_TILT : 1;
+    insp.ty = TILT_Y * wide * Math.tanh(dx / (140 * wide));
+    insp.tx = -TILT_X * Math.min(wide, 1.6) * Math.tanh(dy / (160 * wide));
     // 拖到接近上限时轻轻「嘀」一下，回来一些后才会再响
-    const reach = Math.max(Math.abs(insp.ty) / TILT_Y, Math.abs(insp.tx) / TILT_X);
+    const reach = Math.max(Math.abs(insp.ty) / (TILT_Y * wide), Math.abs(insp.tx) / (TILT_X * Math.min(wide, 1.6)));
     if (!insp.edge && reach > 0.93) {
       insp.edge = true;
       inspectEdge();
@@ -529,7 +652,8 @@ function bindInspect() {
     insp.drag = null;
     insp.tx = 0;
     insp.ty = 0;
-    if (tap) {
+    if (tap && insp.exploded) setExplode(false);
+    else if (tap) {
       insp.flipped = !insp.flipped; // 只有点击才能翻面
       inspectFlip(insp.rarity);
       layer.querySelector('.ins-hint').classList.add('gone');
@@ -540,15 +664,20 @@ function bindInspect() {
   card.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (insp) {
+      if (insp?.exploded) setExplode(false);
+      else if (insp) {
         insp.flipped = !insp.flipped;
         inspectFlip(insp.rarity);
       }
     }
   });
-  // 点卡片以外的地方：退出检视
+  layer.querySelector('.ins-explode').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (insp) setExplode(!insp.exploded);
+  });
+  // 点卡片和按钮以外的地方：退出检视
   layer.addEventListener('click', (e) => {
-    if (!e.target.closest('.ins-card')) closeInspect();
+    if (!e.target.closest('.ins-card, .ins-explode')) closeInspect();
   });
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && insp) closeInspect();
@@ -570,6 +699,7 @@ function inspectFrame(now) {
   const dt = Math.min(0.033, (now - inspLast) / 1000);
   inspLast = now;
   const card = root.querySelector('#hallInspect .ins-card');
+  const flying = !!insp.fly;
   if (insp.fly) {
     const F = insp.fly;
     const k = clamp((now - F.t0) / F.dur);
@@ -584,7 +714,10 @@ function inspectFrame(now) {
     const a = smoothstep(0.12, Math.max(0.13, insp.close.p0), insp.p);
     const rx = insp.close.rx * a;
     const ry = insp.close.ry * a;
-    card.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    // 拆开着退出：各层边飞边合拢，落地前已合好
+    const ex = insp.close.ex * smoothstep(0.35, Math.max(0.36, insp.close.p0), insp.p);
+    if (insp.close.ex) paintLayers(ex);
+    card.style.transform = cardTransform(rx, ry, ex, insp.close.spin * a);
     card.style.setProperty('--fx', `${(50 - ry * 2.2).toFixed(1)}%`);
     card.style.setProperty('--fa', clamp(0.18 + Math.abs(ry) / 45).toFixed(3));
     applyLook();
@@ -592,7 +725,17 @@ function inspectFrame(now) {
     inspRaf = requestAnimationFrame(inspectFrame);
     return;
   }
-  if (insp.fly || insp.p < 1) applyLook();
+  if (flying || insp.p < 1) applyLook();
+  // 拆解弹簧：带一点点回弹
+  const exGoal = insp.exploded ? 1 : 0;
+  insp.exV += (90 * (exGoal - insp.ex) - 15 * insp.exV) * dt;
+  insp.ex += insp.exV * dt;
+  if (!insp.exploded && insp.ex < 0.001 && Math.abs(insp.exV) < 0.01) {
+    insp.ex = 0;
+    insp.exV = 0;
+  }
+  if (insp.ex || insp.exploded) paintLayers(insp.ex);
+  const exC = clamp(insp.ex, 0, 1.2);
   // 翻面：略带回弹的弹簧
   const goal = insp.flipped ? 180 : 0;
   const acc = 130 * (goal - insp.base) - 15 * insp.baseV;
@@ -612,8 +755,8 @@ function inspectFrame(now) {
   // 高级卡：手一晃得快，高光扫过时会「叮」一下（翻面时不重复）
   if (insp.drag && Math.abs(insp.baseV) < 60 && Math.hypot(insp.tvx, insp.tvy) > 150) inspectGlint(insp.rarity);
   const ry = insp.base + insp.gy;
-  const rx = insp.gx;
-  card.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+  const rx = clamp(insp.gx + exC * EX_RX, -60, 72);
+  card.style.transform = cardTransform(rx, ry, exC, insp.gy * Math.min(exC, 1) * 1.5);
   // 高光：随角度扫过卡面，翻转越快越亮
   const spin = Math.min(1, Math.abs(insp.baseV) / 500);
   const front = ry; // 正面可见约 −90° ~ 90°

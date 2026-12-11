@@ -9,6 +9,19 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2314162a'/><path d='M16 4 19.2 12.8 28 16 19.2 19.2 16 28 12.8 19.2 4 16 12.8 12.8Z' fill='%23b78bff'/></svg>">
   <title>NOVA 星闪卡坊 · 全息拆包台</title>
   <meta name="claude:search" content="NOVA 星闪卡坊：网页抽卡与养成小游戏。撕开铝箔卡包翻出全息闪卡，在展馆以弧形画廊或聚光一排两种方式欣赏卡牌、用重复卡和孵化蛋合成 Q 版角色，再把它们养在 2.5D 的黄昏小屋和星光花园里，可以缩放场景、点窗户穿到室外、摸摸和喂食角色。类似集换式卡牌开包、扭蛋、桌面宠物养成。">
+  <!-- 卡包上的角色图最先看到：提前、高优先级下载 -->
+  <link rel="preload" as="image" href="assets/characters/mascot.png" fetchpriority="high">
+  <!-- 一次性告诉浏览器所有脚本模块，免得一层层 import 时才发现、排队下载 -->
+  <link rel="modulepreload" href="src/main.js">
+  <link rel="modulepreload" href="src/sound.js">
+  <link rel="modulepreload" href="src/cards-config.js">
+  <link rel="modulepreload" href="src/nova-views.js">
+  <link rel="modulepreload" href="src/nova-store.js">
+  <link rel="modulepreload" href="src/nova-art.js">
+  <link rel="modulepreload" href="src/nova-home.js">
+  <link rel="modulepreload" href="src/nova-hall.js">
+  <link rel="modulepreload" href="src/nova-gl.js">
+  <link rel="modulepreload" href="src/nova-sfx.js">
   <link rel="stylesheet" href="src/styles.css">
   <link rel="stylesheet" href="src/nova.css">
 </head>

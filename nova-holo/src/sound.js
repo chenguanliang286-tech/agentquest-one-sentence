@@ -325,6 +325,12 @@ export function createSoundController() {
     window.addEventListener(evt, initAudio, { capture: true, passive: true });
   }
 
+  // 性能：音频引擎（噪声、混响缓冲）原来在第一次按下卡包时才现场生成，正好卡在开始撕包的那一下。
+  // 现在页面空闲时就先建好（处于暂停状态，浏览器规定要等第一次点击才能出声），第一次按下只需恢复播放。
+  const warm = () => initAudio();
+  if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 3000 });
+  else setTimeout(warm, 1500);
+
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) api?.setRip(0);
   });
