@@ -593,7 +593,36 @@ const cardTransform = (rx, ry, ex, spin = 0) =>
 
 function closeInspect() {
   if (!insp || insp.closing) return;
+  const layer = root.querySelector('#hallInspect');
+  const card = layer.querySelector('.ins-card');
+  // 还在「先收闪光」的等待里、没真正拆开：直接取消，按普通方式退出
+  if (insp.exWait && !card.classList.contains('exploding')) {
+    insp.exWait = false;
+    insp.finT = 1;
+  }
+  if (insp.exploded || card.classList.contains('exploding')) {
+    // 拆开状态下退出：分两步，像现实里收卡——先在原地转正、合起（星屑和闪膜先淡掉，「咔嗒」合上），
+    // 快合好时再接上飞回轮盘的动画。四件事同时发生会显得乱，所以按先后来。
+    insp.closing = true;
+    insp.pendingClose = true;
+    insp.drag = null;
+    insp.tx = 0;
+    insp.ty = 0;
+    insp.exploded = false;
+    insp.exWait = false;
+    const xb = layer.querySelector('.ins-explode');
+    xb.classList.remove('on');
+    xb.style.pointerEvents = 'none';
+    layer.querySelector('.ins-hint').classList.add('gone');
+    explodeIn();
+    wakeInspect();
+    return;
+  }
   insp.closing = true;
+  startCloseFlight();
+}
+
+function startCloseFlight() {
   insp.drag = null;
   inspectClose();
   // 当前角度（翻到背面、倾斜都算）随进度一起转回 0°，在落地前一点点摆正
@@ -757,6 +786,19 @@ function inspectFrame(now) {
     insp.exV = 0;
   }
   if (insp.ex || insp.exploded) paintLayers(insp.ex);
+  // 拆开状态下退出的第二步：等各层完全合好、卡片也转正停稳，再从静止开始飞回轮盘。
+  // （如果还在转就起飞，旋转会被「接管」成从零开始，看起来顿一下）
+  if (
+    insp.pendingClose &&
+    insp.ex < 0.01 &&
+    Math.abs(insp.exV) < 0.15 &&
+    Math.abs(insp.gx) < 0.6 &&
+    Math.abs(insp.gy) < 0.6 &&
+    Math.hypot(insp.tvx, insp.tvy) < 6
+  ) {
+    insp.pendingClose = false;
+    startCloseFlight();
+  }
   const exC = clamp(insp.ex, 0, 1.2);
   // 翻面：略带回弹的弹簧
   const goal = insp.flipped ? 180 : 0;
@@ -764,7 +806,7 @@ function inspectFrame(now) {
   insp.baseV += acc * dt;
   insp.base += insp.baseV * dt;
   // 倾斜：没拖动时轻轻呼吸般摆动
-  const idle = insp.drag || reduced ? 0 : insp.p;
+  const idle = insp.drag || reduced || insp.pendingClose ? 0 : insp.p;
   const t = (now - insp.t0) / 1000;
   const wantY = insp.ty + idle * Math.sin(t * 0.9) * 4;
   const wantX = insp.tx + idle * Math.sin(t * 0.7 + 1) * 2.5;
