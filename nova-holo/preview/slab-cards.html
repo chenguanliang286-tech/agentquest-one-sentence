@@ -30,7 +30,12 @@
   .slab { --W: 300px; --H: 420px; --R: 22px; --B: 16px; --BB: 26px; --T: 14px; position: relative; width: var(--W); height: var(--H); transform-style: preserve-3d; cursor: grab; touch-action: none; }
   .plane { position: absolute; inset: 0; border-radius: var(--R); transform-style: preserve-3d; }
   .shell { transform-style: preserve-3d; }
-  .slice { position: absolute; inset: 0; border-radius: var(--R); background: var(--edge);
+  .slice { position: absolute; inset: 0; border-radius: var(--R);
+    background:
+      linear-gradient(90deg, rgba(var(--sc), var(--sl, 0)) 0 3px, rgba(var(--sc), 0) 7px calc(100% - 7px), rgba(var(--sc), var(--sr, 0)) calc(100% - 3px)),
+      linear-gradient(180deg, rgba(var(--sc), var(--st, 0)) 0 3px, rgba(var(--sc), 0) 7px calc(100% - 7px), rgba(var(--sc), var(--sb, 0)) calc(100% - 3px)),
+      linear-gradient(#121216, #121216) calc(var(--B) - 3px) calc(var(--B) - 3px) / calc(100% - 2 * var(--B) + 6px) calc(100% - var(--B) - var(--BB) + 6px) no-repeat,
+      var(--edge);
     -webkit-mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat;
     mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat; }
   .slice.solid { -webkit-mask: none; mask: none; }
@@ -92,18 +97,31 @@
   .front .sweep { inset: 0; border-radius: var(--R);
     -webkit-mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat;
     mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat; }
-  .rare .front .sweep { mix-blend-mode: normal; opacity: calc(.35 + var(--ga) * .65); }
-
+  
   /* 稀有度：外框材质 */
-  .common { --metal: linear-gradient(150deg, #3a3b42, #23242a 55%, #303139); --edge: linear-gradient(90deg, #1b1c21, #45464e 50%, #1b1c21); }
-  .rare   { --metal: linear-gradient(150deg, #e9ecf1, #a9b0bb 35%, #f7f8fa 55%, #8e96a2 80%, #cfd4db); --edge: linear-gradient(90deg, #7d8591, #eef0f3 50%, #7d8591); }
-  .holo, .ultra, .secret { --metal: linear-gradient(150deg, #2a2a30, #0f0f13 50%, #26262d); --edge: linear-gradient(90deg, #0c0c10, #3a3a44 50%, #0c0c10); }
+  /* 普通：哑光石墨黑，侧边也是哑光 */
+  .common { --metal: linear-gradient(150deg, #34353c, #25262c 55%, #2e2f36); --edge: #222329; --sc: 255, 255, 255; }
+  /* 稀有：镜面银（正面和侧边都反射环境：亮天、暗地平线、灰地面，随角度滑动） */
+  .rare { --sc: 255, 255, 255;
+    --metal: linear-gradient(160deg, #fbfbfc, #b4bbc4 18%, #555c66 34%, #e3e7eb 48%, #8a919b 66%, #f7f8f9 84%, #a9b0b9) clamp(0%, calc(50% + var(--ry) * 2.2%), 100%) clamp(0%, calc(50% - var(--rx) * 2.2%), 100%) / 240% 240%;
+    --edge: linear-gradient(180deg, #f4f5f7, #9aa1ab 22%, #3d434b 40%, #d9dde2 55%, #7d848e 75%, #eef0f2) 0 clamp(0%, calc(50% - var(--rx) * 3%), 100%) / 100% 260%; }
+  /* 闪卡 / 超稀有 / 秘藏：正面黑框哑光，外圈彩边包到侧边，侧边是镜面 */
+  .holo, .ultra, .secret { --metal: linear-gradient(150deg, #24242a, #16161b 55%, #202026); }
+  .holo, .secret { --sc: 255, 255, 255;
+    --edge: linear-gradient(180deg, #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6, #ffcf5a, #7dffb0) 0 clamp(0%, calc(50% + var(--ry) * 2.5% - var(--rx) * 2%), 100%) / 100% 300%; }
+  .ultra { --sc: 255, 244, 214;
+    --edge: linear-gradient(180deg, #fff4cf, #c99a3f 22%, #6b4a17 40%, #f3d27e 56%, #a47a2c 76%, #fff1c4) 0 clamp(0%, calc(50% - var(--rx) * 3%), 100%) / 100% 260%; }
   .rare .caption { color: rgba(20, 24, 34, .75); }
   .rare .ticks { background: repeating-linear-gradient(90deg, rgba(20,24,34,.45) 0 1.5px, transparent 1.5px 4px); }
-  .holo   { --rimw: 2px; --rimc: conic-gradient(from calc(var(--ry) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
-  .ultra  { --rimw: 2px; --rimc: linear-gradient(calc(120deg + var(--ry) * 2deg), #8a6a2a, #ffe7a3 40%, #c9993f 60%, #fff3c9 80%, #8a6a2a); }
-  .secret { --rimw: 3.5px; --T: 18px; --rimc: conic-gradient(from calc(var(--ry) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6);
-            --edge: conic-gradient(from calc(var(--ry) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
+  .holo   { --rimw: 3px; --rimc: linear-gradient(105deg, transparent calc(var(--lx) - 7%), rgba(255,255,255,.95) var(--lx), transparent calc(var(--lx) + 7%)), conic-gradient(from calc(var(--ry) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
+  .ultra  { --rimw: 3px; --rimc: linear-gradient(105deg, transparent calc(var(--lx) - 7%), rgba(255,250,230,.95) var(--lx), transparent calc(var(--lx) + 7%)), linear-gradient(calc(120deg + var(--ry) * 2deg), #8a6a2a, #ffe7a3 40%, #c9993f 60%, #fff3c9 80%, #8a6a2a); }
+  .secret { --rimw: 4px; --T: 18px; --rimc: linear-gradient(105deg, transparent calc(var(--lx) - 7%), rgba(255,255,255,.95) var(--lx), transparent calc(var(--lx) + 7%)), conic-gradient(from calc(var(--ry) * 4deg), #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6); }
+  /* 黑框哑光：只有很淡的漫反射，没有镜面光带 */
+  .common .front .sweep, .holo .front .sweep, .ultra .front .sweep, .secret .front .sweep {
+    mix-blend-mode: normal; opacity: 1; background: radial-gradient(80% 70% at var(--lx) var(--ly), rgba(255,255,255,calc(.03 + var(--ga) * .05)), transparent 75%); }
+  /* 稀有银框：镜面锐利光带 */
+  .rare .front .sweep { mix-blend-mode: screen; opacity: 1;
+    background: linear-gradient(105deg, transparent calc(var(--lx) - 9%), rgba(255,255,255,.95) var(--lx), transparent calc(var(--lx) + 9%)); }
   .hint { position: fixed; left: 32px; bottom: 30px; font-size: 12px; color: rgba(30, 26, 45, .5); max-width: 260px; line-height: 1.6; }
 </style>
 </head>
@@ -157,7 +175,7 @@ function build(id) {
   document.getElementById('code').textContent = `NOVA-${n} · ${RCN[def.rarity]}`;
   const T = def.rarity === 'secret' ? 18 : 14, N = 14;
   let slices = '';
-  for (let i = 0; i <= N; i++) slices += `<div class="slice${i === 0 ? ' solid' : ''}" style="transform: translateZ(${(-T / 2 + (T * i) / N).toFixed(2)}px)"></div>`;
+  for (let i = 0; i <= N; i++) slices += `<div class="slice${i === 0 ? ' solid' : ''}" data-d="${((2 * i) / N - 1).toFixed(3)}" style="transform: translateZ(${(-T / 2 + (T * i) / N).toFixed(2)}px)"></div>`;
   slab.innerHTML = `
     <div class="floor"></div>
     <div class="plane art" data-z="${T / 2 - 4}">
@@ -203,7 +221,8 @@ let last = performance.now();
 function frame(now) {
   const time = still ? +still : now / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!drag) { dry *= still ? 0 : 0.94; drx *= still ? 0 : 0.94; }
-  const baseY = cruise ? Math.sin(time * 0.5) * 30 : 0, baseX = cruise ? 6 + Math.sin(time * 0.37) * 6 : 0;
+  let baseY = cruise ? Math.sin(time * 0.5) * 30 : 0, baseX = cruise ? 6 + Math.sin(time * 0.37) * 6 : 0;
+  if (q.has('ry')) { baseY = +q.get('ry'); baseX = +(q.get('rx') || 8); }
   ex += still ? exT - ex : (exT - ex) * Math.min(1, dt * 5);
   const ty = baseY * (1 - ex * 0.7) + dry - ex * 42, tx = baseX * (1 - ex * 0.5) + drx + ex * 6;
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -218,7 +237,35 @@ function frame(now) {
     const z = +p.dataset.z + (p.classList.contains('fxp') ? gap : p.classList.contains('shell') ? -gap : 0);
     p.style.transform = `translateZ(${z.toFixed(1)}px)`;
   }
+  lightEdges(rx, ry);
   if (!still) requestAnimationFrame(frame);
+}
+// 侧边镜面：每一片薄片当作圆角边上的一圈，法线随深度往前/后倾；按镜面反射算每条边此刻有多亮
+const LIGHTS = [[-0.55, -0.5, 0.67, 1], [0.6, -0.45, 0.66, 1], [0, -0.85, 0.53, 0.8], [0, 0.75, 0.66, 0.35]];
+const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+function lightEdges(rx, ry) {
+  const mode = def.rarity === 'common' ? 'matte' : 'mirror';
+  const a = (rx * Math.PI) / 180, b = (ry * Math.PI) / 180;
+  const rot = ([x, y, z]) => { // rotateX(a) · rotateY(b)
+    const x1 = x * Math.cos(b) + z * Math.sin(b), z1 = -x * Math.sin(b) + z * Math.cos(b);
+    return [x1, y * Math.cos(a) - z1 * Math.sin(a), y * Math.sin(a) + z1 * Math.cos(a)];
+  };
+  const L = LIGHTS.map(([x, y, z, w]) => [...norm([x, y, z]), w]);
+  const shade = (n) => {
+    if (n[2] <= 0) return 0;
+    if (mode === 'matte') return 0.04 + 0.12 * Math.max(0, n[0] * L[0][0] + n[1] * L[0][1] + n[2] * L[0][2]);
+    const r = [2 * n[2] * n[0], 2 * n[2] * n[1], 2 * n[2] * n[2] - 1]; // 视线 (0,0,1) 的反射方向
+    let s = 0;
+    for (const [x, y, z, w] of L) { const c = Math.max(0, r[0] * x + r[1] * y + r[2] * z); s += w * (Math.pow(c, 40) + 0.35 * Math.pow(c, 6)); }
+    return Math.min(1, s);
+  };
+  const sides = { sl: [-1, 0], sr: [1, 0], st: [0, -1], sb: [0, 1] };
+  for (const el of slab.querySelectorAll('.slice')) {
+    const th = +el.dataset.d * 1.0; // 圆角边：最前和最后的薄片法线倾斜约 57°
+    for (const [k, [sx, sy]] of Object.entries(sides)) {
+      el.style.setProperty('--' + k, shade(rot([sx * Math.cos(th), sy * Math.cos(th), Math.sin(th)])).toFixed(3));
+    }
+  }
 }
 requestAnimationFrame(frame);
 </script>
