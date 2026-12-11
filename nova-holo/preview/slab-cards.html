@@ -61,27 +61,38 @@
   .win .tag { position: absolute; left: 10px; bottom: 10px; padding: 6px 10px; border-radius: 9px; background: rgba(14,11,34,.55); color: #fff; backdrop-filter: blur(6px); }
   .win .tag b { display: block; font-size: 16px; } .win .tag small { font-size: 10px; opacity: .75; }
 
-  /* 工艺层（单独一层，拆解时会浮出来） */
-  .fx { position: absolute; left: var(--B); right: var(--B); top: var(--B); bottom: var(--BB); border-radius: 8px; overflow: hidden; pointer-events: none; }
-  .fx { opacity: var(--fxo, 1); }
-  .fx > i { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; }
-  .slab[data-craft="glitter"] .g1, .slab[data-craft="glitter"] .g2 { opacity: 1; }
-  .slab[data-craft="laser"] .laser { opacity: 1; }
-  .slab[data-craft="brush"] .brush { opacity: 1; }
-  .slab[data-craft="silk"] .silk { opacity: 1; }
-  .g1 { background: var(--glit) calc(var(--ry) * 1.4px) calc(var(--rx) * 1.4px) / 220px; mix-blend-mode: color-dodge; filter: opacity(.45); }
-  .g2 { background: var(--glit) calc(var(--ry) * -2.1px + 37px) calc(var(--rx) * -2.1px + 11px) / 160px; mix-blend-mode: color-dodge;
-    -webkit-mask: radial-gradient(55% 45% at calc(50% + var(--ry) * 1.6%) calc(40% - var(--rx) * 1.6%), #000, transparent 70%);
-    mask: radial-gradient(55% 45% at calc(50% + var(--ry) * 1.6%) calc(40% - var(--rx) * 1.6%), #000, transparent 70%); }
-  .laser { mix-blend-mode: color-dodge; filter: opacity(.55);
-    background: repeating-linear-gradient(115deg, #ff5ec4 0 6%, #ffd55a 6% 12%, #6dffb3 12% 18%, #5cd6ff 18% 24%, #a98bff 24% 30%) calc(50% + var(--ry) * 3%) 50% / 260% 260%; }
-  .brush { mix-blend-mode: overlay;
-    background: linear-gradient(calc(100deg + var(--ry) * 1deg), transparent 25%, rgba(255,255,255,.7) calc(50% + var(--ry) * .8%), transparent 75%),
-                repeating-linear-gradient(90deg, rgba(255,255,255,.14) 0 1px, rgba(0,0,0,.08) 1px 2px, transparent 2px 3px); }
-  .silk { mix-blend-mode: soft-light;
-    background: repeating-linear-gradient(calc(150deg + var(--ry) * .5deg), rgba(255,255,255,.0) 0 8%, rgba(255,255,255,.75) 14%, rgba(255,255,255,0) 22% 30%) calc(var(--ry) * 2%) 0 / 200% 200%; }
-  .glare { position: absolute; inset: 0; mix-blend-mode: screen; opacity: calc(.15 + var(--ga) * .6);
-    background: radial-gradient(60% 50% at calc(50% + var(--ry) * 1.8%) calc(35% - var(--rx) * 1.8%), rgba(255,255,255,.45), transparent 65%); }
+  /* 工艺：印在卡上（卡画同一层里，角色之下），光源位置 --lx/--ly 全卡共用 */
+  .wbg { position: absolute; inset: 0; }
+  .win img { position: relative; }
+  .fx { position: absolute; inset: 0; pointer-events: none; }
+  .fx.under { opacity: var(--fin, 1); }
+  .fx.over { opacity: calc(var(--fin, 1) * .35); }
+  .fxp .fx { left: var(--B); right: var(--B); top: var(--B); bottom: var(--BB); border-radius: 8px; overflow: hidden; opacity: var(--fout, 0); }
+  .fx > i { position: absolute; inset: 0; display: none; }
+  .slab[data-craft="glitter"] .g1, .slab[data-craft="glitter"] .g2 { display: block; }
+  .slab[data-craft="laser"] .laser { display: block; }
+  .slab[data-craft="brush"] .brush { display: block; }
+  .slab[data-craft="silk"] .silk { display: block; }
+  .lit { -webkit-mask: radial-gradient(70% 60% at var(--lx) var(--ly), #000 0%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.08) 100%);
+         mask: radial-gradient(70% 60% at var(--lx) var(--ly), #000 0%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.08) 100%); }
+  .g1 { background: var(--glit) calc(var(--ry) * 1.2px) calc(var(--rx) * 1.2px) / 220px; mix-blend-mode: color-dodge; opacity: .5; }
+  .g2 { background: var(--glit) calc(var(--ry) * -1.8px + 37px) calc(var(--rx) * -1.8px + 11px) / 160px; mix-blend-mode: color-dodge;
+        -webkit-mask: radial-gradient(40% 32% at var(--lx) var(--ly), #000, transparent 75%); mask: radial-gradient(40% 32% at var(--lx) var(--ly), #000, transparent 75%); }
+  .laser { mix-blend-mode: color-dodge; opacity: calc(.25 + var(--ga) * .45);
+    background: repeating-linear-gradient(115deg, #ff5ec4, #ffd55a 7%, #6dffb3 14%, #5cd6ff 21%, #a98bff 28%, #ff5ec4 35%) clamp(0%, calc(50% + var(--ry) * 1.6%), 100%) clamp(0%, calc(50% + var(--rx) * 2%), 100%) / 300% 300% no-repeat; }
+  .brush { mix-blend-mode: overlay; opacity: .9;
+    background: repeating-linear-gradient(90deg, rgba(255,255,255,.10) 0 1px, rgba(0,0,0,.06) 1px 2px, transparent 2px 3px); }
+  .silk { mix-blend-mode: soft-light; opacity: .9;
+    background: repeating-linear-gradient(150deg, rgba(255,255,255,0) 0 6%, rgba(255,255,255,.7) 12%, rgba(255,255,255,0) 20% 26%) clamp(0%, calc(50% + var(--ry) * 1.5%), 100%) clamp(0%, calc(50% + var(--rx) * 1.5%), 100%) / 220% 220% no-repeat; }
+  /* 同一道光：外框和卡画用同一张全卡尺寸的光带，位置对齐，所以一道光从框扫到画上 */
+  .sweep { position: absolute; pointer-events: none; mix-blend-mode: screen; opacity: calc(.25 + var(--ga) * .75);
+    background: linear-gradient(105deg, transparent calc(var(--lx) - 26%), rgba(255,255,255,.42) var(--lx), transparent calc(var(--lx) + 26%)),
+                radial-gradient(45% 35% at var(--lx) var(--ly), rgba(255,255,255,.35), transparent 70%); }
+  .win .sweep { left: calc(-1 * var(--B)); top: calc(-1 * var(--B)); width: var(--W); height: var(--H); }
+  .front .sweep { inset: 0; border-radius: var(--R);
+    -webkit-mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat;
+    mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat; }
+  .rare .front .sweep { mix-blend-mode: normal; opacity: calc(.35 + var(--ga) * .65); }
 
   /* 稀有度：外框材质 */
   .common { --metal: linear-gradient(150deg, #3a3b42, #23242a 55%, #303139); --edge: linear-gradient(90deg, #1b1c21, #45464e 50%, #1b1c21); }
@@ -150,15 +161,15 @@ function build(id) {
   slab.innerHTML = `
     <div class="floor"></div>
     <div class="plane art" data-z="${T / 2 - 4}">
-      <div class="win" style="background:${def.windowBg}"><img src="../${def.character.image}" alt="">
-        <div class="tag"><b>${def.name}</b><small>${def.trait}</small></div></div>
+      <div class="win"><div class="wbg" style="background:${def.windowBg}"></div><div class="fx under"><i class="g1"></i><i class="g2 "></i><i class="laser lit"></i><i class="brush lit"></i><i class="silk"></i></div><img src="../${def.character.image}" alt=""><div class="fx over"><i class="g1"></i><i class="g2 "></i><i class="laser lit"></i><i class="brush lit"></i><i class="silk"></i></div>
+        <div class="tag"><b>${def.name}</b><small>${def.trait}</small></div><div class="sweep"></div></div></div>
     </div>
-    <div class="plane fxp" data-z="${T / 2 - 3}"><div class="fx"><i class="g1"></i><i class="g2"></i><i class="laser"></i><i class="brush"></i><i class="silk"></i><i class="glare" style="opacity:calc(.15 + var(--ga) * .6)"></i></div></div>
+    <div class="plane fxp" data-z="${T / 2 - 3}"><div class="fx "><i class="g1"></i><i class="g2 "></i><i class="laser lit"></i><i class="brush lit"></i><i class="silk"></i></div></div>
     <div class="plane shell" data-z="0">
       ${slices}
       <div class="plane back">${star}</div>
-      <div class="plane" style="transform: translateZ(${T / 2}px)">
-        <div class="bezel"></div><div class="bezel bezel-shine"></div><div class="rim"></div><div class="lip"></div>
+      <div class="plane front" style="transform: translateZ(${T / 2}px)">
+        <div class="bezel"></div><div class="sweep"></div><div class="rim"></div><div class="lip"></div>
         <div class="ticks"></div><div class="side-led"></div>
         <div class="caption"><span class="r">◆ ${RCODE[def.rarity]}</span><span>NOVA-${n} // ${def.name.toUpperCase()}</span><span>S01</span></div>
       </div>
@@ -195,10 +206,12 @@ function frame(now) {
   const baseY = cruise ? Math.sin(time * 0.5) * 30 : 0, baseX = cruise ? 6 + Math.sin(time * 0.37) * 6 : 0;
   ex += still ? exT - ex : (exT - ex) * Math.min(1, dt * 5);
   const ty = baseY * (1 - ex * 0.7) + dry - ex * 42, tx = baseX * (1 - ex * 0.5) + drx + ex * 6;
-  slab.style.setProperty('--fxo', (1 - ex * 0.6).toFixed(3));
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  slab.style.setProperty('--fin', (1 - sm(0, 0.3, ex)).toFixed(3)); slab.style.setProperty('--fout', (sm(0.05, 0.35, ex) * 0.5).toFixed(3));
   ry += still ? ty - ry : (ty - ry) * 0.12; rx += still ? tx - rx : (tx - rx) * 0.12;
   slab.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
   slab.style.setProperty('--ry', ry.toFixed(2)); slab.style.setProperty('--rx', rx.toFixed(2));
+  slab.style.setProperty('--lx', `${(50 + ry * 1.6).toFixed(1)}%`); slab.style.setProperty('--ly', `${(38 - rx * 1.6).toFixed(1)}%`);
   slab.style.setProperty('--ga', Math.min(1, Math.abs(ry) / 35).toFixed(2));
   const gap = 70 * ex;
   for (const p of slab.querySelectorAll('.art, .fxp, .shell')) {
