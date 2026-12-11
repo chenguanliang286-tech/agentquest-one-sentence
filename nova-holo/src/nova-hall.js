@@ -600,7 +600,14 @@ function closeInspect() {
   let ry = insp.base + insp.gy;
   ry = ((ry % 360) + 360) % 360;
   if (ry > 180) ry -= 360;
-  insp.close = { rx: clamp(insp.gx + insp.ex * EX_RX, -60, 72), ry, p0: insp.p, ex: insp.ex, spin: insp.gy * Math.min(insp.ex, 1) * 1.5 };
+  // 记下此刻的高光（位置、亮度、彩虹箔偏移），退场时从这里平滑过渡，而不是第一帧就重算成别的值
+  const cs = root.querySelector('#hallInspect .ins-card').style;
+  const num = (k, d) => {
+    const v = parseFloat(cs.getPropertyValue(k));
+    return Number.isFinite(v) ? v : d;
+  };
+  const glare = { fa: num('--fa', 0.2), fx: num('--fx', 50), gy: num('--gy', 50), foil: num('--foil', 50), ba: num('--ba', 0.2), bx: num('--bx', 50) };
+  insp.close = { rx: clamp(insp.gx + insp.ex * EX_RX, -60, 72), ry, p0: insp.p, ex: insp.ex, spin: insp.gy * Math.min(insp.ex, 1) * 1.5, glare };
   insp.exploded = false;
   root.querySelector('#hallInspect .ins-explode').classList.remove('on');
   root.querySelector('#hallInspect .ins-hint').classList.add('gone');
@@ -719,8 +726,14 @@ function inspectFrame(now) {
     const ex = insp.close.ex * smoothstep(0.35, Math.max(0.36, insp.close.p0), insp.p);
     if (insp.close.ex) paintLayers(ex);
     card.style.transform = cardTransform(rx, ry, ex, insp.close.spin * a);
-    card.style.setProperty('--fx', `${(50 - ry * 2.2).toFixed(1)}%`);
-    card.style.setProperty('--fa', clamp(0.18 + Math.abs(ry) / 45).toFixed(3));
+    // 高光从点下那一刻的样子，随进度平滑回到静止状态（同时还会随飞行进度整体淡出）
+    const g = insp.close.glare;
+    card.style.setProperty('--fa', lerp(0.18, g.fa, a).toFixed(3));
+    card.style.setProperty('--ba', lerp(0.18, g.ba, a).toFixed(3));
+    card.style.setProperty('--fx', `${lerp(50, g.fx, a).toFixed(1)}%`);
+    card.style.setProperty('--bx', `${lerp(50, g.bx, a).toFixed(1)}%`);
+    card.style.setProperty('--gy', `${lerp(50, g.gy, a).toFixed(1)}%`);
+    card.style.setProperty('--foil', `${lerp(50, g.foil, a).toFixed(1)}%`);
     applyLook();
     if (!insp.fly) return finishClose();
     inspRaf = requestAnimationFrame(inspectFrame);
