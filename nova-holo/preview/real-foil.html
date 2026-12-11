@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA · 真实闪卡样图</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: Outfit, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #1d1a2b; }
+  body { background: radial-gradient(70% 70% at 50% 45%, var(--bg1, #f6f3f8), var(--bg2, #e6e1ec)); transition: background 0.6s; }
+  .title { position: fixed; left: 32px; top: 26px; }
+  .title h1 { margin: 0; font: 900 44px/1 Outfit, system-ui, sans-serif; letter-spacing: 0.01em; }
+  .title p { margin: 6px 0 0; font: 700 13px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: 0.16em; color: var(--accent, #d14); }
+
+  .panel { position: fixed; right: 24px; top: 24px; width: 196px; padding: 14px; border-radius: 16px; background: rgba(40, 36, 52, 0.86); color: #fff; backdrop-filter: blur(10px); box-shadow: 0 14px 40px -16px rgba(0,0,0,.5); }
+  .panel h3 { margin: 2px 0 8px; font-size: 13px; font-weight: 700; color: rgba(255,255,255,.75); }
+  .panel .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+  .panel button { all: unset; cursor: pointer; text-align: center; padding: 8px 0; border-radius: 9px; font-size: 13px; background: rgba(255,255,255,.08); color: rgba(255,255,255,.8); transition: background .2s; }
+  .panel button.on { background: var(--accent, #e33); color: #fff; }
+
+  .strip { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; display: flex; gap: 8px; padding: 10px 12px; border-radius: 18px; background: rgba(40, 36, 52, 0.86); }
+  .thumb { width: 44px; height: 60px; border-radius: 6px; border: 2px solid #2b2838; overflow: hidden; cursor: pointer; display: grid; place-items: center; transition: transform .2s, border-color .2s; }
+  .thumb img { width: 90%; height: 90%; object-fit: contain; }
+  .thumb.on { border-color: var(--accent, #e33); transform: translateY(-4px); }
+
+  /* ── 卡砖 ── */
+  .stage { position: fixed; inset: 0; display: grid; place-items: center; perspective: 1500px; padding-bottom: 60px; }
+  .slab { --W: 300px; --H: 420px; --R: 22px; --B: 16px; --BB: 26px; position: relative; width: var(--W); height: var(--H); transform-style: preserve-3d; cursor: grab; touch-action: none; }
+  .plane { position: absolute; inset: 0; border-radius: var(--R); transform-style: preserve-3d; }
+  .slice { position: absolute; inset: 0; border-radius: var(--R);
+    background:
+      linear-gradient(90deg, rgba(var(--sc), var(--sl, 0)) 0 3px, rgba(var(--sc), 0) 7px calc(100% - 7px), rgba(var(--sc), var(--sr, 0)) calc(100% - 3px)),
+      linear-gradient(180deg, rgba(var(--sc), var(--st, 0)) 0 3px, rgba(var(--sc), 0) 7px calc(100% - 7px), rgba(var(--sc), var(--sb, 0)) calc(100% - 3px)),
+      linear-gradient(#121216, #121216) calc(var(--B) - 3px) calc(var(--B) - 3px) / calc(100% - 2 * var(--B) + 6px) calc(100% - var(--B) - var(--BB) + 6px) no-repeat,
+      var(--edge);
+    -webkit-mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat;
+    mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--B) var(--B) / calc(100% - 2 * var(--B)) calc(100% - var(--B) - var(--BB)) no-repeat; }
+  .slice.solid { -webkit-mask: none; mask: none; }
+  .floor { position: absolute; left: 8%; right: 8%; bottom: -60px; height: 40px; border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 10, 30, .32), transparent); filter: blur(6px); transform: rotateX(90deg); }
+  .back { background: var(--metal); display: grid; place-items: center; backface-visibility: hidden; }
+  .back svg { width: 30%; fill: rgba(255,255,255,.75); }
+
+  /* 正面：整张卡面是同一张"纸"——外框、卡画、文字都印在一起，最上面一层是覆膜/闪膜，盖住所有东西 */
+  .face { transform-style: flat; isolation: isolate; overflow: hidden; backface-visibility: hidden; background: var(--metal); }
+  .bezel { position: absolute; inset: 0; background: var(--metal); }
+  .rim { position: absolute; inset: 0; border-radius: var(--R); padding: var(--rimw, 0px); background: var(--rimc, transparent);
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .win { position: absolute; left: var(--B); right: var(--B); top: var(--B); bottom: var(--BB); border-radius: 8px; overflow: hidden; display: grid; place-items: center;
+    box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16), inset 0 3px 10px rgba(0,0,0,.5); }
+  .wbg { position: absolute; inset: 0; }
+  .win img { position: relative; width: 86%; height: 86%; object-fit: contain; margin-top: -6%; filter: drop-shadow(0 16px 18px rgba(0,0,0,.35)); }
+  .win .tag { position: absolute; left: 10px; bottom: 10px; padding: 6px 10px; border-radius: 9px; background: rgba(14,11,34,.55); color: #fff; }
+  .win .tag b { display: block; font-size: 16px; } .win .tag small { font-size: 10px; opacity: .75; }
+  .win::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14), inset 0 3px 10px rgba(0,0,0,.45); }
+  .ticks { position: absolute; top: 6px; left: 30%; right: 30%; height: 4px; border-radius: 2px;
+    background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 1.5px, transparent 1.5px 4px); opacity: .7; }
+  .caption { position: absolute; left: var(--B); right: var(--B); bottom: 7px; display: flex; justify-content: space-between; align-items: center;
+    font: 700 9px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .12em; color: rgba(255,255,255,.82); }
+  .caption .r { color: var(--accent); }
+  /* 覆膜 + 闪膜：按真实光学逐像素算出来的反光，用"滤色"叠在整张卡面最上面 */
+  .foil { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: screen; pointer-events: none; }
+
+  /* 稀有度：外框材质（底色是静止的，反光全部交给覆膜层去算） */
+  .common { --metal: linear-gradient(150deg, #34353c, #25262c 55%, #2e2f36); --edge: #222329; --sc: 255, 255, 255; }
+  .rare { --sc: 255, 255, 255;
+    --metal: linear-gradient(160deg, #c3c8cf, #9aa1aa 35%, #b3b9c1 62%, #8d949d);
+    --edge: linear-gradient(180deg, #f4f5f7, #9aa1ab 22%, #3d434b 40%, #d9dde2 55%, #7d848e 75%, #eef0f2) 0 clamp(0%, calc(50% - var(--rx) * 3%), 100%) / 100% 260%; }
+  .holo, .ultra, .secret { --metal: linear-gradient(150deg, #24242a, #16161b 55%, #202026); }
+  .holo, .secret { --sc: 255, 255, 255; --rimc: linear-gradient(135deg, #8d93a0, #c9ccd4 50%, #80868f);
+    --edge: linear-gradient(180deg, #ff7ae6, #ffcf5a, #7dffb0, #5ce6ff, #9b8cff, #ff7ae6, #ffcf5a, #7dffb0) 0 clamp(0%, calc(50% + var(--ry) * 2.5% - var(--rx) * 2%), 100%) / 100% 300%; }
+  .ultra { --sc: 255, 244, 214; --rimc: linear-gradient(135deg, #8a6a2a, #e3c27a 45%, #b48a3a 70%, #7a5c22);
+    --edge: linear-gradient(180deg, #fff4cf, #c99a3f 22%, #6b4a17 40%, #f3d27e 56%, #a47a2c 76%, #fff1c4) 0 clamp(0%, calc(50% - var(--rx) * 3%), 100%) / 100% 260%; }
+  .holo, .ultra { --rimw: 3px; } .secret { --rimw: 4px; }
+  .rare .caption { color: rgba(20, 24, 34, .75); }
+  .rare .ticks { background: repeating-linear-gradient(90deg, rgba(20,24,34,.45) 0 1.5px, transparent 1.5px 4px); }
+  .hint { position: fixed; left: 32px; bottom: 30px; font-size: 12px; color: rgba(30, 26, 45, .5); max-width: 260px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="title"><h1 id="name">ASTRAL</h1><p id="code">NOVA-12 · 秘藏</p></div>
+<div class="panel">
+  <h3>工艺</h3>
+  <div class="grid" id="crafts">
+    <button data-c="glitter">碎钻</button><button data-c="silk">丝绸</button>
+    <button data-c="laser">激光</button><button data-c="brush">拉丝</button>
+  </div>
+  <h3>视角</h3>
+  <div class="grid"><button id="cruise" class="on">巡航</button><button id="explode">拆解</button></div>
+</div>
+<div class="stage"><div class="slab" id="slab"></div></div>
+<div class="strip" id="strip"></div>
+<div class="hint">拖动卡片慢慢转：闪膜只在对上光的角度才出彩，碎钻每一粒各自有角度，一粒一粒地闪。文字和说明都印在膜下面。</div>
+<script type="module">
+import { CARD_POOL } from '../src/cards-config.js';
+const RCN = { common: '普通', rare: '稀有', holo: '闪卡', ultra: '超稀有', secret: '秘藏' };
+const RCODE = { common: 'C', rare: 'R', holo: 'HR', ultra: 'UR', secret: 'SP' };
+const CRAFT = { common: 'silk', rare: 'brush', holo: 'laser', ultra: 'glitter', secret: 'glitter' };
+const MODE = { silk: 0, brush: 1, laser: 2, glitter: 3 };
+const W = 300, H = 420, B = 16, BB = 26, RAD = 22;
+const q = new URLSearchParams(location.search);
+
+/* ───────── 覆膜着色器 ─────────
+   卡面上每个像素：已知它在空间里的位置、卡面法线、灯和眼睛的位置，
+   · 覆膜（透明光油）：按镜面反射算高光，黑框是哑光（高光宽而弱），卡画窗口是亮膜
+   · 激光闪膜：反射光栅。只有当 (L+V) 在卡面上的分量和光栅方向对齐时才衍射出颜色，
+     颜色 = 光栅方程 λ = d·|(L+V)·g| / m 算出的波长 → 光谱色。所以转到合适角度才出彩，彩带会随角度滑过卡面
+   · 碎钻：每一粒有自己随机的小倾角，只有它的法线正好对准半角向量时才亮一下
+   · 拉丝：各向异性反射，高光被拉成一条竖向光带
+   · 金箔：金色金属反射 */
+const VS = `attribute vec2 a; varying vec2 vUv; void main(){ vUv = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }`;
+const FS = `precision highp float;
+varying vec2 vUv;
+uniform sampler2D uMap;
+uniform vec2 uSize; uniform vec4 uWin; uniform float uPx;
+uniform vec3 uTx, uTy, uN, uEye, uL1, uL2;
+uniform int uMode; uniform float uHoloBase, uRainGlit, uMatteBezel, uSilverBezel;
+float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec2 h2(vec2 p){ float a = h1(p); return vec2(a, h1(p + a + 17.1)); }
+vec3 spectral(float w){ float x = clamp((w - 400.) / 300., 0., 1.);
+  vec3 t = vec3(3.54541723, 2.86670055, 2.29421995) * (x - vec3(0.69548916, 0.49416934, 0.28269708));
+  return clamp(1. - t * t - vec3(0.02320775, 0.15936245, 0.53520021), 0., 1.); }
+// 反射光栅：返回这一点在这盏灯下衍射出来的颜色
+vec3 grating(vec3 L, vec3 V, float phi, float d){
+  vec3 s = L + V; vec2 st = vec2(dot(s, uTx), dot(s, uTy));
+  vec2 g = vec2(cos(phi), sin(phi));
+  float along = abs(dot(st, g)), perp = dot(st, vec2(-g.y, g.x));
+  float k = exp(-perp * perp / .03);
+  vec3 c = vec3(0.);
+  for (int m = 1; m <= 2; m++) { float lam = d * along / float(m); c += spectral(lam) * (lam > 380. && lam < 720. ? 1. : 0.) / float(m); }
+  return c * k;
+}
+void main(){
+  vec2 px = vUv * uSize;
+  vec3 P = uTx * (px.x - uSize.x * .5) + uTy * (px.y - uSize.y * .5);
+  vec3 V = normalize(uEye - P);
+  if (dot(uN, V) <= 0.) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
+  vec4 mp = texture2D(uMap, vUv);
+  float foil = mp.r, brush = mp.g, glit = mp.b;
+  bool inWin = px.x > uWin.x && px.y > uWin.y && px.x < uWin.z && px.y < uWin.w;
+  vec3 col = vec3(0.);
+  for (int i = 0; i < 2; i++) {
+    vec3 Lp = i == 0 ? uL1 : uL2; float wl = i == 0 ? 1. : .55;
+    vec3 L = normalize(Lp - P), Hh = normalize(L + V);
+    float nh = max(dot(uN, Hh), 0.), nv = max(dot(uN, V), 0.);
+    float fres = 1. + 3. * pow(1. - nv, 5.);
+    // 覆膜光油
+    float gloss;
+    if (inWin) gloss = pow(nh, 900.) * .55 + pow(nh, 90.) * .10 + pow(nh, 12.) * .025;
+    else if (uSilverBezel > .5) gloss = pow(nh, 400.) * .25 + pow(nh, 40.) * .05;
+    else gloss = uMatteBezel > .5 ? pow(nh, 10.) * .05 + pow(nh, 3.) * .02 : pow(nh, 60.) * .12;
+    col += vec3(gloss * fres) * wl;
+    // 激光闪膜
+    if (foil > .001 && (uMode == 2 || (uMode == 3 && uHoloBase > .5))) {
+      float phi, shard = 1.;
+      if (uMode == 2) phi = 0.74 + .14 * sin(px.y * .018 + px.x * .006);
+      else { // 碎冰纹：一块一块的小晶面，每块光栅方向不同
+        vec2 c = px / 7.; vec2 ip = floor(c); float best = 9.; vec2 id = ip;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = ip + vec2(x, y); vec2 q = o + h2(o) - c; float dd = dot(q, q); if (dd < best) { best = dd; id = o; } }
+        phi = 0.74 + .14 * sin(px.y * .018 + px.x * .006) + (h1(id + 3.7) - .5) * .9; shard = .45 + .55 * h1(id + 8.1);
+      }
+      vec3 dif = grating(L, V, phi, 760.) * .75;
+      float lines = uMode == 2 ? .82 + .18 * sin((px.x * .7071 - px.y * .7071) * 2.1) : 1.;
+      vec3 mirror = vec3(pow(nh, 300.) * .5);
+      col += (dif * lines * shard + mirror) * foil * wl;
+    }
+    // 金箔
+    if (foil > .001 && uMode == 3 && uHoloBase < .5) {
+      vec3 gold = vec3(1., .78, .42);
+      float grain = .85 + .15 * h1(floor(px * 1.5));
+      col += gold * (pow(nh, 220.) * .55 + pow(nh, 30.) * .09) * grain * foil * wl;
+    }
+    // 拉丝金属：横向拉丝 → 竖向长条高光
+    if (brush > .001) {
+      vec3 hc = vec3(dot(Hh, uTx), dot(Hh, uTy), max(dot(Hh, uN), .05));
+      float ax = .045, ay = .32;
+      float wd = exp(-((hc.x / hc.z) * (hc.x / hc.z) / (ax * ax) + (hc.y / hc.z) * (hc.y / hc.z) / (ay * ay)));
+      float row = h1(vec2(floor(px.y * 1.6), floor(px.x / 60.)));
+      col += vec3(.93, .95, 1.) * wd * (.55 + .45 * row) * .65 * brush * wl;
+    }
+    // 碎钻：每 4px 一粒，各自随机倾角，对上了才亮
+    if (glit > .001 && (uMode == 3)) {
+      vec2 cell = floor(px / 4.); vec2 fp = cell * 4. + .8 + h2(cell) * 2.4;
+      float r = .6 + h1(cell + 9.1) * .8, dd = length(px - fp);
+      float disc = smoothstep(r + uPx * .6, r * .3, dd);
+      if (disc > 0.) {
+        vec2 tl = (h2(cell + 5.3) - .5) * .9;
+        vec3 nf = normalize(uTx * tl.x + uTy * tl.y + uN);
+        float sp = pow(max(dot(nf, Hh), 0.), 500.);
+        vec3 tint = uRainGlit > .5 ? mix(vec3(1.), spectral(410. + 280. * h1(cell + 2.2)), .75) : vec3(1., .93, .78);
+        col += tint * sp * disc * 2.6 * glit * wl;
+      }
+    }
+  }
+  col = 1. - exp(-col * 1.15);
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+function makeGL(canvas) {
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: false, antialias: false });
+  if (!gl) return null;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+  const bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const a = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const U = new Proxy({}, { get: (_, n) => gl.getUniformLocation(pr, n) });
+  return { gl, U, tex };
+}
+
+// 闪膜分布图：R=激光/金箔，G=拉丝，B=碎钻。角色本身几乎不上膜（真实卡也是角色印白墨打底，背景才是闪膜）
+function mapVals(craft, r) {
+  const darkHolo = r === 'holo' || r === 'secret' ? 0.3 : r === 'ultra' ? 0.15 : 0;
+  switch (craft) {
+    case 'brush': return { bezel: [0, r === 'rare' ? 1 : 0.2, 0], rim: [0, 1, 0], win: [0, 0.45, 0], ch: [0, 0.05, 0] };
+    case 'laser': return { bezel: [darkHolo, 0, 0], rim: [1, 0, 0], win: [1, 0, 0], ch: [0.1, 0, 0] };
+    case 'glitter': return { bezel: [darkHolo, 0, 0.3], rim: [1, 0, 0.6], win: [0.85, 0, 1], ch: [0.08, 0, 0.06] };
+    default: return { bezel: [0, 0, 0], rim: [0, 0, 0], win: [0, 0, 0], ch: [0, 0, 0] };
+  }
+}
+const mapCanvas = document.createElement('canvas');
+async function buildMap() {
+  const S = 2, g = mapCanvas.getContext('2d'); mapCanvas.width = W * S; mapCanvas.height = H * S; g.setTransform(S, 0, 0, S, 0, 0);
+  const v = mapVals(craft, def.rarity), css = (a) => `rgb(${a.map((x) => Math.round(x * 255)).join(',')})`;
+  g.fillStyle = css(v.bezel); g.fillRect(0, 0, W, H);
+  const rimw = { holo: 3, ultra: 3, secret: 4 }[def.rarity] || 0;
+  if (rimw) { g.strokeStyle = css(v.rim); g.lineWidth = rimw * 2; g.beginPath(); g.roundRect(0, 0, W, H, RAD); g.stroke(); }
+  g.fillStyle = css(v.win); g.beginPath(); g.roundRect(B, B, W - 2 * B, H - B - BB, 8); g.fill();
+  const img = slab.querySelector('.win img');
+  try { await img.decode(); } catch {}
+  if (img.naturalWidth) {
+    const sc = Math.min(img.offsetWidth / img.naturalWidth, img.offsetHeight / img.naturalHeight);
+    const w = img.naturalWidth * sc, h = img.naturalHeight * sc, x = B + img.offsetLeft + (img.offsetWidth - w) / 2, y = B + img.offsetTop + (img.offsetHeight - h) / 2;
+    const o = document.createElement('canvas'); o.width = W * S; o.height = H * S; const og = o.getContext('2d'); og.setTransform(S, 0, 0, S, 0, 0);
+    og.drawImage(img, x, y, w, h); og.globalCompositeOperation = 'source-in'; og.fillStyle = css(v.ch); og.fillRect(0, 0, W, H);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(o, 0, 0);
+  }
+  if (glx) { const { gl, tex } = glx; gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mapCanvas); }
+  dirty = true; mapReady = true;
+}
+
+const slab = document.getElementById('slab');
+let mapReady = false, def, craft, glx = null, foilCv = null, dirty = true, ex = 0, exT = q.get('ex') === '1' ? 1 : 0, cruise = true;
+const star = '<svg viewBox="0 0 100 100"><path d="M50 4 61.5 38.5 96 50 61.5 61.5 50 96 38.5 61.5 4 50 38.5 38.5Z"/></svg>';
+
+function build(id) {
+  def = CARD_POOL.find((d) => d.id === id);
+  const n = String(CARD_POOL.indexOf(def) + 1).padStart(2, '0');
+  slab.className = 'slab ' + def.rarity;
+  slab.style.setProperty('--accent', def.edgeColor);
+  document.body.style.setProperty('--accent', def.edgeColor);
+  document.body.style.setProperty('--bg1', `color-mix(in srgb, ${def.edgeColor} 10%, #fbf9fc)`);
+  document.body.style.setProperty('--bg2', `color-mix(in srgb, ${def.edgeColor} 26%, #e9e5ee)`);
+  document.getElementById('name').textContent = def.name.toUpperCase();
+  document.getElementById('code').textContent = `NOVA-${n} · ${RCN[def.rarity]}`;
+  const T = def.rarity === 'secret' ? 18 : 14, N = 14;
+  let slices = '';
+  for (let i = 0; i <= N; i++) slices += `<div class="slice${i === 0 ? ' solid' : ''}" data-d="${((2 * i) / N - 1).toFixed(3)}" style="transform: translateZ(${(-T / 2 + (T * i) / N).toFixed(2)}px)"></div>`;
+  slab.innerHTML = `
+    <div class="floor"></div>
+    <div class="plane shell" data-z="0">${slices}<div class="plane back" style="transform: rotateY(180deg) translateZ(${T / 2}px)">${star}</div></div>
+    <div class="plane face" data-z="${T / 2 + 0.5}">
+      <div class="bezel"></div><div class="rim"></div>
+      <div class="win"><div class="wbg" style="background:${def.windowBg}"></div><img src="../${def.character.image}" alt="">
+        <div class="tag"><b>${def.name}</b><small>${def.trait}</small></div></div>
+      <div class="ticks"></div>
+      <div class="caption"><span class="r">◆ ${RCODE[def.rarity]}</span><span>NOVA-${n} // ${def.name.toUpperCase()}</span><span>S01</span></div>
+      <canvas class="foil"></canvas>
+    </div>`;
+  foilCv = slab.querySelector('.foil');
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  foilCv.width = W * dpr; foilCv.height = H * dpr;
+  try { glx = makeGL(foilCv); } catch (e) { console.error(e); glx = null; }
+  if (glx) { glx.gl.viewport(0, 0, foilCv.width, foilCv.height); glx.dpr = dpr; }
+  setCraft(q.get('craft') || CRAFT[def.rarity]);
+  for (const t of document.querySelectorAll('.thumb')) t.classList.toggle('on', t.dataset.id === id);
+}
+function setCraft(c) {
+  craft = c; slab.dataset.craft = c; mapReady = false;
+  for (const b of document.querySelectorAll('#crafts button')) b.classList.toggle('on', b.dataset.c === c);
+  buildMap();
+}
+document.getElementById('crafts').addEventListener('click', (e) => e.target.dataset.c && setCraft(e.target.dataset.c));
+const cruiseBtn = document.getElementById('cruise'), exBtn = document.getElementById('explode');
+cruiseBtn.onclick = () => cruiseBtn.classList.toggle('on', (cruise = !cruise));
+exBtn.onclick = () => exBtn.classList.toggle('on', !!(exT = exT ? 0 : 1));
+exBtn.classList.toggle('on', !!exT);
+
+const strip = document.getElementById('strip');
+strip.innerHTML = CARD_POOL.map((d) => `<div class="thumb" data-id="${d.id}" style="background:${d.windowBg}"><img src="../${d.character.image}" alt=""></div>`).join('');
+strip.addEventListener('click', (e) => { const t = e.target.closest('.thumb'); if (t) build(t.dataset.id); });
+
+let drag = null, ry = 0, rx = 0, dry = 0, drx = 0;
+slab.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, ry: dry, rx: drx }; slab.setPointerCapture(e.pointerId); });
+slab.addEventListener('pointermove', (e) => { if (drag) { dry = drag.ry + (e.clientX - drag.x) * 0.4; drx = drag.rx - (e.clientY - drag.y) * 0.3; } });
+addEventListener('pointerup', () => (drag = null));
+
+// 卡片姿态（和 CSS rotateX(rx) rotateY(ry) 完全一致，y 朝下、z 朝向观众）
+const rotOf = (rx, ry) => { const a = (rx * Math.PI) / 180, b = (ry * Math.PI) / 180;
+  return ([x, y, z]) => { const x1 = x * Math.cos(b) + z * Math.sin(b), z1 = -x * Math.sin(b) + z * Math.cos(b); return [x1, y * Math.cos(a) - z1 * Math.sin(a), y * Math.sin(a) + z1 * Math.cos(a)]; }; };
+// 房间里的灯：左上方一盏主灯，右上方一盏弱灯（和侧边镜面用的灯方向一致）
+const LIGHT1 = [-0.55 * 1300, -0.5 * 1300, 0.67 * 1300], LIGHT2 = [0.6 * 1500, -0.45 * 1500, 0.66 * 1500], EYE = [0, 30, 1500];
+
+function drawFoil(rx, ry, faceZ) {
+  if (!glx) return;
+  const { gl, U } = glx, R = rotOf(rx, ry);
+  const tx = R([1, 0, 0]), ty = R([0, 1, 0]), n = R([0, 0, 1]);
+  const off = R([0, 0, faceZ]);
+  gl.uniform1i(U.uMap, 0);
+  gl.uniform2f(U.uSize, W, H); gl.uniform4f(U.uWin, B, B, W - B, H - BB); gl.uniform1f(U.uPx, 1 / glx.dpr);
+  gl.uniform3fv(U.uTx, tx); gl.uniform3fv(U.uTy, ty); gl.uniform3fv(U.uN, n);
+  const rel = (p) => p.map((v, i) => v - off[i]);
+  gl.uniform3fv(U.uEye, rel(EYE)); gl.uniform3fv(U.uL1, rel(LIGHT1)); gl.uniform3fv(U.uL2, rel(LIGHT2));
+  gl.uniform1i(U.uMode, MODE[craft]);
+  gl.uniform1f(U.uHoloBase, def.rarity === 'ultra' ? 0 : 1);
+  gl.uniform1f(U.uRainGlit, def.rarity === 'ultra' ? 0 : 1);
+  gl.uniform1f(U.uMatteBezel, def.rarity === 'rare' ? 0 : 1);
+  gl.uniform1f(U.uSilverBezel, def.rarity === 'rare' ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+build(q.get('card') || 'astral');
+const still = q.get('t');
+let last = performance.now(), prevKey = '';
+function frame(now) {
+  const time = still ? +still : now / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!drag) { dry *= still ? 0 : 0.94; drx *= still ? 0 : 0.94; }
+  let baseY = cruise ? Math.sin(time * 0.5) * 26 : 0, baseX = cruise ? 6 + Math.sin(time * 0.37) * 6 : 0;
+  if (q.has('ry')) { baseY = +q.get('ry'); baseX = +(q.get('rx') || 8); }
+  ex += still ? exT - ex : (exT - ex) * Math.min(1, dt * 5);
+  const ty = baseY * (1 - ex * 0.7) + dry - ex * 42, tx = baseX * (1 - ex * 0.5) + drx + ex * 6;
+  ry += still ? ty - ry : (ty - ry) * 0.12; rx += still ? tx - rx : (tx - rx) * 0.12;
+  slab.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+  slab.style.setProperty('--ry', ry.toFixed(2)); slab.style.setProperty('--rx', rx.toFixed(2));
+  const gap = 60 * ex;
+  let faceZ = 0;
+  for (const p of slab.querySelectorAll('.face, .shell')) {
+    const z = +p.dataset.z + (p.classList.contains('face') ? gap : -gap);
+    if (p.classList.contains('face')) faceZ = z;
+    p.style.transform = `translateZ(${z.toFixed(1)}px)`;
+  }
+  const key = `${rx.toFixed(2)},${ry.toFixed(2)},${faceZ.toFixed(1)}`;
+  if (dirty || key !== prevKey) { drawFoil(rx, ry, faceZ); prevKey = key; dirty = false; }
+  lightEdges(rx, ry);
+  if (!still || !mapReady) requestAnimationFrame(frame);
+  else document.body.dataset.ready = '1';
+}
+// 侧边镜面（同前）：每片薄片当作圆角边上的一圈，按镜面反射算每条边此刻有多亮
+const LIGHTS = [[-0.55, -0.5, 0.67, 1], [0.6, -0.45, 0.66, 1], [0, -0.85, 0.53, 0.8], [0, 0.75, 0.66, 0.35]];
+const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+function lightEdges(rx, ry) {
+  const mode = def.rarity === 'common' ? 'matte' : 'mirror', rot = rotOf(rx, ry);
+  const L = LIGHTS.map(([x, y, z, w]) => [...norm([x, y, z]), w]);
+  const shade = (n) => {
+    if (n[2] <= 0) return 0;
+    if (mode === 'matte') return 0.04 + 0.12 * Math.max(0, n[0] * L[0][0] + n[1] * L[0][1] + n[2] * L[0][2]);
+    const r = [2 * n[2] * n[0], 2 * n[2] * n[1], 2 * n[2] * n[2] - 1];
+    let s = 0;
+    for (const [x, y, z, w] of L) { const c = Math.max(0, r[0] * x + r[1] * y + r[2] * z); s += w * (Math.pow(c, 40) + 0.35 * Math.pow(c, 6)); }
+    return Math.min(1, s);
+  };
+  const sides = { sl: [-1, 0], sr: [1, 0], st: [0, -1], sb: [0, 1] };
+  for (const el of slab.querySelectorAll('.slice')) {
+    const th = +el.dataset.d;
+    for (const [k, [sx, sy]] of Object.entries(sides)) el.style.setProperty('--' + k, shade(rot([sx * Math.cos(th), sy * Math.cos(th), Math.sin(th)])).toFixed(3));
+  }
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
