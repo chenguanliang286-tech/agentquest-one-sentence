@@ -327,12 +327,15 @@ const TILT_X = 20;
 function faceFront(def, total) {
   const locked = total === 0;
   return `
-    <span class="ins-art" style="${locked ? '' : `background:${def.windowBg}`}">
+    <span class="ins-art">
+      <span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span>
       <img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false">
     </span>
+    <span class="hc-sheen"></span>
     <span class="ins-foil"></span><span class="ins-glare"></span>
     <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
     ${total ? `<span class="hc-count">×${total}</span>` : ''}
+    ${canFuse(def) ? '<span class="ins-pill">可合成</span>' : ''}
     <span class="ins-plate">
       <strong>${locked ? '？？？' : esc(def.name)}</strong>
       <small>${locked ? '尚未收录' : esc(def.trait)}</small>
@@ -379,78 +382,118 @@ function cardScreenRect(i) {
   return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: (c.lw || 300) * scale, h: (c.lh || 380) * scale, rot: c.lrot || 0 };
 }
 
+/* 飞行：一个进度 p 同时决定位置、大小、外观和背景明暗。
+   p = 0 时这张卡和轮盘里那张逐像素一致，p = 1 时是检视的样子；
+   所以起飞与落地都不需要交叉淡化，外观随位移一路连续变化。 */
+const OPEN_MS = 560;
+const CLOSE_MS = 500;
+const easeOutCubic = (k) => 1 - (1 - k) ** 3;
+
+function flyTo(to, dur, ease) {
+  insp.fly = { from: insp.p, to, t0: performance.now(), dur: reduced ? 1 : dur, ease };
+}
+
+function applyLook() {
+  const p = insp.p;
+  const c = cards[insp.i];
+  const layer = root.querySelector('#hallInspect');
+  const wrap = layer.querySelector('.ins-wrap');
+  const card = layer.querySelector('.ins-card');
+  const R = inspectRect();
+  // 轮盘里那张卡此刻在屏幕上的样子（它可能还在转动中，所以每帧重新取）
+  const r = c.el.getBoundingClientRect();
+  const ax = r.left + r.width / 2;
+  const ay = r.top + r.height / 2;
+  const aw = c.lw * scale;
+  const ah = c.lh * scale;
+  const w = lerp(aw, R.w, p);
+  const h = lerp(ah, R.h, p);
+  const cx = lerp(ax, R.cx, p);
+  const cy = lerp(ay, R.cy, p);
+  wrap.style.width = `${w.toFixed(2)}px`;
+  wrap.style.height = `${h.toFixed(2)}px`;
+  wrap.style.transform = `translate(${(cx - w / 2).toFixed(2)}px, ${(cy - h / 2).toFixed(2)}px) rotate(${lerp(c.lrot, 0, p).toFixed(3)}deg)`;
+
+  const vmin = Math.min(innerWidth, innerHeight);
+  const k1 = clamp(vmin * 0.026, 12, 17) / 22; // 检视时角标的缩放
+  const day = document.documentElement.dataset.studioLight === 'day';
+  const f = c.lf;
+  const sy = lerp((12 + 26 * f) * scale, 40, p);
+  const sb = lerp((26 + 44 * f) * scale, 80, p);
+  const ss = lerp(-14 * scale, -30, p);
+  const sa = day ? lerp(0.16 + 0.22 * f, 0.4, p) : lerp(0.3 + 0.3 * f, 0.75, p);
+  const st = card.style;
+  st.setProperty('--kc', lerp(scale, k1, p).toFixed(4));
+  // 卡面底纹按「世界单位」排版再整体缩放：起飞时与轮盘里的条纹完全对齐，放大后像同一张卡被拿近
+  st.setProperty('--bgk', (w / c.lw).toFixed(5));
+  st.setProperty('--bw', `${lerp(c.lbw * scale, clamp(R.w * 0.016, 5, 9), p).toFixed(2)}px`);
+  st.setProperty('--rad', `${lerp(c.lrad * scale, clamp(R.w * 0.045, 18, 30), p).toFixed(2)}px`);
+  st.setProperty('--shadow', `0 ${sy.toFixed(1)}px ${sb.toFixed(1)}px ${ss.toFixed(1)}px ${day ? `rgba(15,23,42,${sa.toFixed(3)})` : `rgba(8,5,25,${sa.toFixed(3)})`}`);
+  st.setProperty('--bright', lerp(c.lbright, 1, p).toFixed(3));
+  st.setProperty('--sheen-op', (c.lsheen * (1 - p)).toFixed(3));
+  st.setProperty('--sheen-x', `${c.lsheenX.toFixed(1)}%`);
+  st.setProperty('--img', `${lerp(82, 84, p).toFixed(2)}%`);
+  st.setProperty('--imgup', `${lerp(0, -10, p).toFixed(2)}%`);
+  st.setProperty('--pv', p.toFixed(3));
+  st.setProperty('--pill-op', clamp(1 - p * 1.6).toFixed(3));
+  st.setProperty('--plate-op', smoothstep(0.3, 1, p).toFixed(3));
+  st.setProperty('--plate-y', `${((1 - p) * 16).toFixed(1)}px`);
+  // 背景和轮盘的明暗也跟着同一个进度走
+  layer.style.setProperty('--bd', p.toFixed(3));
+  const dim = lerp(1, 0.2, p).toFixed(3);
+  for (const el of dimmed()) el.style.opacity = dim;
+}
+
+const dimmed = () => [world, info, root.querySelector('.hall-head')];
+
 function openInspect(i) {
   if (insp || !visible) return;
   const def = CARD_POOL[i];
   const { total } = cardStock(def.id);
   const layer = root.querySelector('#hallInspect');
-  const wrap = layer.querySelector('.ins-wrap');
   const card = layer.querySelector('.ins-card');
   card.className = `ins-card r-${def.rarity}${total ? '' : ' locked'}`;
   card.querySelector('.ins-front').innerHTML = faceFront(def, total);
   card.querySelector('.ins-back').innerHTML = faceBack(def, total);
   card.setAttribute('aria-label', `${total ? def.name : '未收录的卡'}，点一下翻面`);
-  const R = inspectRect();
-  Object.assign(wrap.style, { left: `${R.cx - R.w / 2}px`, top: `${R.cy - R.h / 2}px`, width: `${R.w}px`, height: `${R.h}px` });
-  insp = { i, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, edge: false, rarity: def.rarity, t0: performance.now() };
+  card.style.transform = 'none';
+  insp = { i, p: 0, fly: null, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, edge: false, rarity: def.rarity, t0: performance.now() };
   inspectOpen(def.rarity);
-  layer.classList.remove('closing', 'handoff');
-  layer.classList.add('bare'); // 起飞时还是轮盘里那张卡的样子，名字栏和高光随后淡入
+  // 同一帧里：先把放大层摆成和原卡一模一样，再藏起原卡，所以起飞瞬间看不出替换
+  applyLook();
   layer.hidden = false;
-  requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.remove('bare')));
-  root.classList.add('inspecting');
   cards[i].el.classList.add('is-lifted');
-  const S = cardScreenRect(i);
-  wrap.animate(
-    [
-      { transform: `translate(${S.cx - R.cx}px, ${S.cy - R.cy}px) rotate(${S.rot}deg) scale(${S.w / R.w}, ${S.h / R.h})` },
-      { transform: 'none' },
-    ],
-    { duration: reduced ? 1 : 560, easing: 'cubic-bezier(.2,.85,.25,1)' },
-  );
+  root.classList.add('inspecting');
+  flyTo(1, OPEN_MS, easeOutCubic);
   layer.querySelector('.ins-hint').classList.remove('gone');
   card.focus({ preventScroll: true });
   wakeInspect();
 }
-
-const CLOSE_MS = 480;
 
 function closeInspect() {
   if (!insp || insp.closing) return;
   insp.closing = true;
   insp.drag = null;
   inspectClose();
-  const layer = root.querySelector('#hallInspect');
-  const wrap = layer.querySelector('.ins-wrap');
-  const R = inspectRect();
-  const S = cardScreenRect(insp.i);
-  // 退场时角度由时间精确驱动：从当前角度（含翻到背面、倾斜）一路转回 0°，落地时正好摆正
+  // 当前角度（翻到背面、倾斜都算）随进度一起转回 0°，在落地前一点点摆正
   let ry = insp.base + insp.gy;
   ry = ((ry % 360) + 360) % 360;
   if (ry > 180) ry -= 360;
-  insp.close = { t0: performance.now(), rx: insp.gx, ry };
+  insp.close = { rx: insp.gx, ry, p0: insp.p };
+  root.querySelector('#hallInspect .ins-hint').classList.add('gone');
+  flyTo(0, CLOSE_MS, easeInOutCubic);
+  wakeInspect();
+}
+
+function finishClose() {
+  const layer = root.querySelector('#hallInspect');
+  // p 已经是 0：放大层和轮盘里的卡完全一样，直接交还
+  cards[insp.i].el.classList.remove('is-lifted');
+  layer.hidden = true;
   root.classList.remove('inspecting');
-  layer.classList.add('closing');
-  const anim = wrap.animate(
-    [
-      { transform: 'none' },
-      { transform: `translate(${S.cx - R.cx}px, ${S.cy - R.cy}px) rotate(${S.rot}deg) scale(${S.w / R.w}, ${S.h / R.h})` },
-    ],
-    { duration: reduced ? 1 : CLOSE_MS, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'forwards' },
-  );
-  anim.onfinish = () => {
-    // 交接：轮盘里的卡先在原位出现，再把放大层在它上面淡掉，避免一帧切换
-    const i = insp.i;
-    cards[i].el.classList.remove('is-lifted');
-    layer.classList.add('handoff');
-    setTimeout(() => {
-      layer.hidden = true;
-      layer.classList.remove('closing', 'handoff');
-      anim.cancel();
-      insp = null;
-      root.querySelector('#hallStage').focus({ preventScroll: true });
-    }, reduced ? 0 : 170);
-  };
+  for (const el of dimmed()) el.style.opacity = '';
+  insp = null;
+  root.querySelector('#hallStage').focus({ preventScroll: true });
 }
 
 function bindInspect() {
@@ -527,22 +570,36 @@ function inspectFrame(now) {
   const dt = Math.min(0.033, (now - inspLast) / 1000);
   inspLast = now;
   const card = root.querySelector('#hallInspect .ins-card');
+  if (insp.fly) {
+    const F = insp.fly;
+    const k = clamp((now - F.t0) / F.dur);
+    insp.p = lerp(F.from, F.to, F.ease(k));
+    if (k >= 1) {
+      insp.p = F.to;
+      insp.fly = null;
+    }
+  }
   if (insp.close) {
-    // 退场：角度按时间缓动回 0，比飞行稍早一点摆正
-    const k = easeInOutCubic(clamp((now - insp.close.t0) / (CLOSE_MS * 0.85)));
-    const rx = insp.close.rx * (1 - k);
-    const ry = insp.close.ry * (1 - k);
+    // 退场：角度跟着进度转回 0（p 降到 0.12 时已经摆正）
+    const a = smoothstep(0.12, Math.max(0.13, insp.close.p0), insp.p);
+    const rx = insp.close.rx * a;
+    const ry = insp.close.ry * a;
     card.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-    if (k < 1) inspRaf = requestAnimationFrame(inspectFrame);
+    card.style.setProperty('--fx', `${(50 - ry * 2.2).toFixed(1)}%`);
+    card.style.setProperty('--fa', clamp(0.18 + Math.abs(ry) / 45).toFixed(3));
+    applyLook();
+    if (!insp.fly) return finishClose();
+    inspRaf = requestAnimationFrame(inspectFrame);
     return;
   }
+  if (insp.fly || insp.p < 1) applyLook();
   // 翻面：略带回弹的弹簧
   const goal = insp.flipped ? 180 : 0;
   const acc = 130 * (goal - insp.base) - 15 * insp.baseV;
   insp.baseV += acc * dt;
   insp.base += insp.baseV * dt;
   // 倾斜：没拖动时轻轻呼吸般摆动
-  const idle = insp.drag || reduced ? 0 : 1;
+  const idle = insp.drag || reduced ? 0 : insp.p;
   const t = (now - insp.t0) / 1000;
   const wantY = insp.ty + idle * Math.sin(t * 0.9) * 4;
   const wantX = insp.tx + idle * Math.sin(t * 0.7 + 1) * 2.5;
@@ -601,6 +658,10 @@ function paint() {
     c.lw = w;
     c.lh = h;
     c.lrot = lerp(a.rot, s.rot, t);
+    c.lf = f;
+    c.lbw = lerp(a.border, s.border, t);
+    c.lrad = lerp(a.radius, s.radius, t);
+    c.lbright = lerp(a.bright, s.bright, t);
     const st = c.el.style;
     st.width = `${w.toFixed(1)}px`;
     st.height = `${h.toFixed(1)}px`;
@@ -614,6 +675,8 @@ function paint() {
     st.setProperty('--f', f.toFixed(3));
     c.art.style.filter = `brightness(${lerp(a.bright, s.bright, t).toFixed(3)})`;
     const sheenShift = lerp(-140, 140, clamp(0.5 - d * 1.35 - vel * 0.25));
+    c.lsheen = f * 0.8;
+    c.lsheenX = (sheenShift / w) * 100;
     c.sheen.style.opacity = (f * 0.8).toFixed(3);
     c.sheen.style.transform = `translateX(${sheenShift.toFixed(1)}px)`;
   }
@@ -749,8 +812,7 @@ export function hideHall() {
     cards[insp.i].el.classList.remove('is-lifted');
     const layer = root.querySelector('#hallInspect');
     layer.hidden = true;
-    layer.classList.remove('closing', 'handoff', 'bare');
-    layer.querySelector('.ins-wrap').getAnimations().forEach((an) => an.cancel());
+    for (const el of dimmed()) el.style.opacity = '';
     root.classList.remove('inspecting');
     insp = null;
   }

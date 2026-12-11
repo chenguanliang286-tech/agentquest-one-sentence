@@ -244,6 +244,7 @@ html[data-studio-light='day'] .hall-card.locked .hc-art { background: repeating-
   font: 700 22px/1 var(--font-ui);
   color: #3a2410;
   background: linear-gradient(180deg, #ffd98f, #f2a65c);
+  white-space: nowrap;
 }
 .hall-card:focus-visible { outline: 4px solid var(--n-warm); outline-offset: 6px; }
 
@@ -678,11 +679,10 @@ html[data-studio-light='day'] .hall-card.locked .hc-art { background: repeating-
 .pm-actions button:focus-visible { outline: 2px solid var(--n-violet-deep); outline-offset: 2px; }
 
 /* ---------- 展馆 · 检视 ---------- */
-.hall-world, .hall-info, .hall-head { transition: opacity 0.45s ease; }
-/* 只改透明度（交给合成器做），不用 blur：模糊整层卡片每帧都要重绘，退场会掉帧 */
+/* 检视时轮盘的变暗程度由飞行进度逐帧决定（JS 写 opacity），这里只负责禁用点击 */
 .hall-view.inspecting .hall-world,
 .hall-view.inspecting .hall-info,
-.hall-view.inspecting .hall-head { opacity: 0.2; pointer-events: none; }
+.hall-view.inspecting .hall-head { pointer-events: none; }
 .hall-card.is-lifted { visibility: hidden; }
 .hall-inspect {
   position: absolute;
@@ -694,26 +694,13 @@ html[data-studio-light='day'] .hall-card.locked .hc-art { background: repeating-
   position: absolute;
   inset: 0;
   background: radial-gradient(60% 55% at 50% 50%, rgba(22, 18, 48, 0.2), rgba(10, 8, 24, 0.55));
-  animation: ins-fade 0.4s ease backwards; /* 不能用 both：会盖住退场的淡出过渡 */
-  transition: opacity 0.45s ease;
+  opacity: var(--bd, 0); /* 跟随飞行进度 */
 }
 .hall-inspect[hidden] { display: none; }
 html[data-studio-light='day'] .hall-inspect::before { background: radial-gradient(60% 55% at 50% 50%, rgba(255, 255, 255, 0.1), rgba(60, 50, 100, 0.28)); }
-/* 退场：背景、名字栏、高光和提示一起淡出，让放大的卡慢慢变回轮盘里那张卡的样子 */
-.hall-inspect.closing::before { opacity: 0; }
-.ins-plate, .ins-face > .ins-glare, .ins-foil, .ins-face { transition: opacity 0.3s ease; }
-.hall-inspect.bare .ins-plate,
-.hall-inspect.bare .ins-glare,
-.hall-inspect.bare .ins-foil,
-.hall-inspect.closing .ins-plate,
-.hall-inspect.closing .ins-glare,
-.hall-inspect.closing .ins-foil,
-.hall-inspect.closing .ins-hint { opacity: 0 !important; }
-.hall-inspect.handoff .ins-wrap { opacity: 0; transition: opacity 0.16s linear; }
-@keyframes ins-fade { from { opacity: 0; } }
-.ins-wrap { position: absolute; perspective: 1400px; transform-origin: 50% 50%; will-change: transform; }
+.ins-wrap { position: absolute; left: 0; top: 0; perspective: 1400px; transform-origin: 50% 50%; will-change: transform; }
 .ins-card {
-  --fx: 50%; --bx: 50%; --gy: 50%; --fa: 0.2; --ba: 0.2; --foil: 50%;
+  --fx: 50%; --bx: 50%; --gy: 50%; --fa: 0.2; --ba: 0.2; --foil: 50%; --kc: 1;
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
@@ -723,26 +710,51 @@ html[data-studio-light='day'] .hall-inspect::before { background: radial-gradien
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
-.ins-card:focus-visible .ins-face { box-shadow: 0 0 0 4px var(--n-warm), 0 40px 80px -30px rgba(5, 3, 20, 0.7); }
+.ins-card:focus-visible .ins-face { box-shadow: inset 0 0 0 var(--bw) #fff, 0 0 0 4px var(--n-warm), var(--shadow); }
 .ins-face {
+  /* 下面这些量全部由飞行进度 p 插值：p=0 时与轮盘里那张卡逐像素一致，p=1 时是检视的样子 */
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border-radius: clamp(18px, 4.5%, 30px);
+  border-radius: var(--rad, 24px);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   background: #221d42;
-  box-shadow: inset 0 0 0 clamp(5px, 1.6%, 9px) #fff, 0 40px 80px -30px rgba(5, 3, 20, 0.75);
+  box-shadow: inset 0 0 0 var(--bw, 0px) #fff, var(--shadow, 0 0 0 transparent);
 }
 .ins-front { transform: translateZ(1px); }
 .ins-back { transform: rotateY(180deg) translateZ(1px); background: #1c1740; }
-.ins-art { position: absolute; inset: clamp(5px, 1.6%, 9px); border-radius: inherit; display: grid; place-items: center; background: #2a2452; overflow: hidden; }
-.ins-art img { width: 84%; height: 84%; object-fit: contain; margin-top: -10%; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.35)); pointer-events: none; }
-.ins-card.locked .ins-art { background: repeating-linear-gradient(135deg, #2a2452 0 22px, #2f2858 22px 44px); }
+.ins-art { position: absolute; inset: var(--bw, 0px); border-radius: inherit; display: grid; place-items: center; background: #2a2452; overflow: hidden; filter: brightness(var(--bright, 1)); }
+.ins-art-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(100% / var(--bgk, 1));
+  height: calc(100% / var(--bgk, 1));
+  transform: scale(var(--bgk, 1));
+  transform-origin: 0 0;
+}
+.ins-art img { position: relative; width: var(--img, 82%); height: var(--img, 82%); object-fit: contain; margin-top: var(--imgup, 0%); filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.35)); pointer-events: none; }
+.ins-card.locked .ins-art-bg { background: repeating-linear-gradient(135deg, #2a2452 0 18px, #2f2858 18px 36px); }
+html[data-studio-light='day'] .ins-card.locked .ins-art-bg { background: repeating-linear-gradient(135deg, #dcd6ec 0 18px, #e3ddf1 18px 36px); }
+.ins-front .hc-sheen { opacity: var(--sheen-op, 0); transform: translateX(var(--sheen-x, 0%)); }
 .ins-card.locked .ins-art img { filter: brightness(0) opacity(0.3); }
-.ins-front .hc-rarity, .ins-front .hc-count { top: 6%; font-size: clamp(12px, 2.6vmin, 17px); padding: 6px 12px; }
-.ins-front .hc-rarity { left: 6%; }
-.ins-front .hc-count { right: 6%; }
+.ins-front .hc-rarity, .ins-front .hc-count { top: calc(16px * var(--kc)); font-size: calc(22px * var(--kc)); padding: calc(6px * var(--kc)) calc(14px * var(--kc)); }
+.ins-front .hc-rarity { left: calc(16px * var(--kc)); }
+.ins-front .hc-count { right: calc(16px * var(--kc)); }
+.ins-pill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px * var(--kc));
+  translate: -50% 0;
+  padding: calc(7px * var(--kc)) calc(16px * var(--kc));
+  border-radius: 999px;
+  font: 700 calc(22px * var(--kc))/1 var(--font-ui);
+  color: #3a2410;
+  background: linear-gradient(180deg, #ffd98f, #f2a65c);
+  white-space: nowrap;
+  opacity: var(--pill-op, 1);
+}
 .ins-card.r-rare .hc-rarity { color: var(--r-rare); }
 .ins-card.r-holo .hc-rarity { color: #5ce6ff; }
 .ins-card.r-ultra .hc-rarity { color: #ffcf5a; }
@@ -756,6 +768,8 @@ html[data-studio-light='day'] .hall-inspect::before { background: radial-gradien
   color: #fff;
   display: grid;
   gap: 3px;
+  opacity: var(--plate-op, 1);
+  transform: translateY(var(--plate-y, 0px));
 }
 .ins-plate strong { font: 700 clamp(18px, 3.6vmin, 24px)/1.1 Outfit, var(--font-ui); letter-spacing: 0.01em; }
 .ins-plate small { font-size: clamp(12px, 2.2vmin, 14px); color: rgba(255, 255, 255, 0.72); }
@@ -768,25 +782,25 @@ html[data-studio-light='day'] .hall-inspect::before { background: radial-gradien
   background:
     radial-gradient(70% 55% at var(--fx) var(--gy), rgba(255, 255, 255, 0.34), transparent 62%),
     linear-gradient(105deg, transparent calc(var(--fx) - 22%), rgba(255, 255, 255, 0.5) var(--fx), transparent calc(var(--fx) + 22%));
-  opacity: var(--fa);
+  opacity: calc(var(--fa) * var(--pv, 1));
 }
 .ins-back .ins-glare {
   background:
     radial-gradient(70% 55% at var(--bx) var(--gy), rgba(255, 255, 255, 0.3), transparent 62%),
     linear-gradient(105deg, transparent calc(var(--bx) - 22%), rgba(255, 255, 255, 0.42) var(--bx), transparent calc(var(--bx) + 22%));
-  opacity: var(--ba);
+  opacity: calc(var(--ba) * var(--pv, 1));
 }
 /* 稀有以上：彩虹箔，随角度流动 */
 .ins-foil { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: 0; }
 .ins-card:is(.r-rare, .r-holo, .r-ultra, .r-secret):not(.locked) .ins-foil {
-  opacity: calc(0.06 + var(--fa) * 0.2);
+  opacity: calc((0.06 + var(--fa) * 0.2) * var(--pv, 1));
   background: linear-gradient(115deg, #ff7ae6, #ffcf5a, #5ce6ff, #9b8cff, #ff7ae6, #ffcf5a, #5ce6ff) var(--foil) 50% / 300% 300%;
 }
 .ins-card.r-rare .ins-foil { filter: saturate(0.5); }
 /* 背面 */
 .ins-back-pattern {
   position: absolute;
-  inset: clamp(5px, 1.6%, 9px);
+  inset: var(--bw, 0px);
   border-radius: inherit;
   background:
     radial-gradient(circle at 50% 30%, rgba(169, 139, 255, 0.45), transparent 55%),
