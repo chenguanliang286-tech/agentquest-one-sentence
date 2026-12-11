@@ -335,6 +335,11 @@ const EX_RX = 50; // 拆开后向后躺下的角度
 const EX_RZ = -26; // 拆开后在平面内转的角度
 const EX_TILT = 2.2; // 拆开后可以转得更多
 
+// 信息牌的毛玻璃：牌子底下放一份模糊过的卡面（与卡面逐像素对齐），代替 backdrop-filter，翻转倾斜时不会闪
+function plateGlass(def, locked) {
+  return `<span class="plate-glass" aria-hidden="true"><span class="pg-art"><span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span><img src="${esc(def.character?.image || 'assets/characters/mascot.png')}" alt="" draggable="false"></span></span>`;
+}
+
 function faceFront(def, total) {
   const locked = total === 0;
   return `
@@ -347,7 +352,7 @@ function faceFront(def, total) {
     <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
     ${total ? `<span class="hc-count">×${total}</span>` : ''}
     ${canFuse(def) ? '<span class="ins-pill">可合成</span>' : ''}
-    <span class="ins-plate">
+    <span class="ins-plate">${plateGlass(def, locked)}
       <strong>${locked ? '？？？' : esc(def.name)}</strong>
       <small>${locked ? '尚未收录' : esc(def.trait)}</small>
     </span>`;
@@ -393,7 +398,7 @@ function layersHtml(def, total) {
     `<span class="ly-film"></span><span class="ins-glare"></span>
      <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
      ${total ? `<span class="hc-count">×${total}</span>` : ''}
-     <span class="ins-plate"><strong>${locked ? '？？？' : esc(def.name)}</strong><small>${locked ? '尚未收录' : esc(def.trait)}</small></span>`,
+     <span class="ins-plate">${plateGlass(def, locked)}<strong>${locked ? '？？？' : esc(def.name)}</strong><small>${locked ? '尚未收录' : esc(def.trait)}</small></span>`,
   ]);
   const n = L.length;
   return L.map(
@@ -486,8 +491,9 @@ function applyLook() {
   xb.style.pointerEvents = p > 0.9 && !insp.closing ? 'auto' : 'none';
   // 背景和轮盘的明暗也跟着同一个进度走
   layer.style.setProperty('--bd', p.toFixed(3));
-  const dim = lerp(1, 0.2, p).toFixed(3);
-  for (const el of dimmed()) el.style.opacity = dim;
+  const dim = lerp(1, 0.22, p).toFixed(3);
+  const fil = p > 0.001 ? `blur(${(2 * p).toFixed(2)}px) saturate(${lerp(1, 0.7, p).toFixed(3)})` : '';
+  for (const el of dimmed()) { el.style.opacity = dim; el.style.filter = fil; }
 }
 
 const dimmed = () => [world, info, root.querySelector('.hall-head')];
@@ -650,7 +656,7 @@ function finishClose() {
   cards[insp.i].el.classList.remove('is-lifted');
   layer.hidden = true;
   root.classList.remove('inspecting');
-  for (const el of dimmed()) el.style.opacity = '';
+  for (const el of dimmed()) { el.style.opacity = ''; el.style.filter = ''; }
   insp = null;
   root.querySelector('#hallStage').focus({ preventScroll: true });
 }
@@ -1019,7 +1025,7 @@ export function hideHall() {
     cards[insp.i].el.classList.remove('is-lifted');
     const layer = root.querySelector('#hallInspect');
     layer.hidden = true;
-    for (const el of dimmed()) el.style.opacity = '';
+    for (const el of dimmed()) { el.style.opacity = ''; el.style.filter = ''; }
     root.classList.remove('inspecting');
     insp = null;
   }

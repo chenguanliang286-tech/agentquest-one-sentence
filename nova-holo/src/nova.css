@@ -764,13 +764,32 @@ html[data-studio-light='day'] .ins-card.locked .ins-art-bg { background: repeati
   left: 6%; right: 6%; bottom: 5%;
   padding: 12px 16px;
   border-radius: 16px;
-  background: rgba(14, 11, 34, 0.78);
+  overflow: hidden;
+  isolation: isolate;
   color: #fff;
   display: grid;
   gap: 3px;
   opacity: var(--plate-op, 1);
   transform: translateY(var(--plate-y, 0px));
 }
+.ins-face, .ly-body { container-type: size; }
+.plate-glass { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.plate-glass::after { content: ''; position: absolute; inset: 0; background: rgba(14, 11, 34, 0.62); }
+.pg-art {
+  position: absolute;
+  left: calc(var(--bw, 0px) - 6cqw);
+  bottom: calc(var(--bw, 0px) - 5cqh);
+  width: calc(100cqw - 2 * var(--bw, 0px));
+  height: calc(100cqh - 2 * var(--bw, 0px));
+  transform: translateY(calc(-1 * var(--plate-y, 0px)));
+  display: grid; place-items: center; overflow: hidden;
+  border-radius: var(--rad, 24px);
+  background: #2a2452;
+  filter: brightness(var(--bright, 1)) blur(8px);
+}
+.pg-art img { position: relative; width: var(--img, 82%); height: var(--img, 82%); object-fit: contain; margin-top: var(--imgup, 0%); }
+.ins-card.locked .pg-art .ins-art-bg { background: repeating-linear-gradient(135deg, #2a2452 0 18px, #2f2858 18px 36px); }
+.ins-card.locked .pg-art img { filter: brightness(0) opacity(0.3); }
 .ins-plate strong { font: 700 clamp(18px, 3.6vmin, 24px)/1.1 Outfit, var(--font-ui); letter-spacing: 0.01em; }
 .ins-plate small { font-size: clamp(12px, 2.2vmin, 14px); color: rgba(255, 255, 255, 0.72); }
 /* 高光：一条斜向光带，位置跟着卡片角度走 */
@@ -779,6 +798,7 @@ html[data-studio-light='day'] .ins-card.locked .ins-art-bg { background: repeati
   inset: 0;
   pointer-events: none;
   border-radius: inherit;
+  mix-blend-mode: screen;
   background:
     radial-gradient(70% 55% at var(--fx) var(--gy), rgba(255, 255, 255, 0.5), transparent 62%),
     linear-gradient(105deg, transparent calc(var(--fx) - 22%), rgba(255, 255, 255, 0.75) var(--fx), transparent calc(var(--fx) + 22%));
