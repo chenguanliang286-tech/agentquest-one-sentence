@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA · 三种形态与卡背样图</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: Outfit, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #1d1a2b; }
+  body { background: radial-gradient(70% 70% at 45% 45%, var(--bg1, #f6f3f8), var(--bg2, #e6e1ec)); transition: background 0.6s; }
+  .title { position: fixed; left: 32px; top: 26px; }
+  .title h1 { margin: 0; font: 900 44px/1 Outfit, system-ui, sans-serif; }
+  .title p { margin: 6px 0 0; font: 700 13px/1 ui-monospace, monospace; letter-spacing: 0.16em; color: var(--accent, #d14); }
+
+  .panel { position: fixed; right: 20px; top: 20px; width: 232px; max-height: calc(100% - 130px); overflow: auto; padding: 12px; border-radius: 16px; background: rgba(40, 36, 52, 0.88); color: #fff; backdrop-filter: blur(10px); }
+  .panel h3 { margin: 2px 0 6px; font-size: 12px; font-weight: 700; color: rgba(255,255,255,.7); display: flex; justify-content: space-between; }
+  .panel h3 span { color: rgba(255,255,255,.4); font-weight: 600; }
+  .panel .grid { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 5px; margin-bottom: 11px; }
+  .panel button { all: unset; cursor: pointer; text-align: center; padding: 7px 0; border-radius: 8px; font-size: 12px; background: rgba(255,255,255,.08); color: rgba(255,255,255,.82); }
+  .panel button.on { background: var(--accent, #e33); color: #fff; }
+
+  .strip { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; display: flex; gap: 8px; padding: 10px 12px; border-radius: 18px; background: rgba(40, 36, 52, 0.86); }
+  .thumb { width: 44px; height: 60px; border-radius: 6px; border: 2px solid #2b2838; overflow: hidden; cursor: pointer; display: grid; place-items: center; transition: transform .2s, border-color .2s; }
+  .thumb img { width: 90%; height: 90%; object-fit: contain; }
+  .thumb.on { border-color: var(--accent, #e33); transform: translateY(-4px); }
+
+  .stage { position: fixed; inset: 0; right: 250px; display: grid; place-items: center; perspective: 1500px; padding-bottom: 60px; }
+  .slab { --W: 300px; --H: 420px; --R: 22px; --B: 16px; --BB: 26px; position: relative; width: var(--W); height: var(--H); transform-style: preserve-3d; cursor: grab; touch-action: none; }
+  .plane { position: absolute; inset: 0; border-radius: var(--R); transform-style: flat; backface-visibility: hidden; }
+  .plane canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+  .shell { transform-style: preserve-3d; backface-visibility: visible; }
+  .slice { position: absolute; inset: 0; border-radius: var(--R); backface-visibility: visible;
+    background:
+      var(--gl, none) left top / 3px 100% no-repeat, var(--gr, none) right top / 3px 100% no-repeat,
+      var(--gt, none) left top / 100% 3px no-repeat, var(--gb, none) left bottom / 100% 3px no-repeat,
+      var(--edge); }
+  .floor { position: absolute; left: 8%; right: 8%; bottom: -60px; height: 40px; border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 10, 30, .3), transparent); filter: blur(6px); transform: rotateX(90deg); }
+
+  /* ① 卡底：纸板芯（拆开时能看到白色的芯） */
+  .base { background: linear-gradient(160deg, #e9e5dc, #d8d2c6); box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .base::after { content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: .35;
+    background: repeating-linear-gradient(12deg, rgba(120,100,70,.08) 0 1px, transparent 1px 5px), repeating-linear-gradient(-30deg, rgba(120,100,70,.06) 0 1px, transparent 1px 7px); }
+  .back { background: var(--body); display: grid; place-items: center; }
+  .back svg { width: 30%; fill: rgba(255,255,255,.7); }
+  /* ② 卡身：整块卡板 + 外框上印的编号 */
+  .body { background: var(--body); overflow: hidden; }
+  .rim { position: absolute; inset: 0; border-radius: var(--R); padding: var(--rimw, 0px); background: var(--rimc, transparent);
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .ticks { position: absolute; top: 6px; left: 30%; right: 30%; height: 4px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 1.5px, transparent 1.5px 4px); opacity: .7; }
+  .caption { position: absolute; left: var(--B); right: var(--B); bottom: 7px; display: flex; justify-content: space-between; font: 700 9px/1 ui-monospace, monospace; letter-spacing: .12em; color: rgba(255,255,255,.8); }
+  .caption .r { color: var(--accent); }
+  /* ③ 图案：窗口里的卡画（底色 + 角色 + 名字），只占窗口 */
+  .art .win { position: absolute; left: var(--B); right: var(--B); top: var(--B); bottom: var(--BB); border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
+  .art .wbg { position: absolute; inset: 0; }
+  .art img { position: relative; width: 86%; height: 86%; object-fit: contain; margin-top: -6%; filter: drop-shadow(0 16px 18px rgba(0,0,0,.35)); }
+  .art .tag { position: absolute; left: 10px; bottom: 10px; padding: 6px 10px; border-radius: 9px; background: rgba(14,11,34,.55); color: #fff; }
+  .art .tag b { display: block; font-size: 16px; } .art .tag small { font-size: 10px; opacity: .75; }
+  .art .win::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), inset 0 2px 8px rgba(0,0,0,.4); }
+
+  /* ⑤ 覆膜：透明薄膜，拆开时看得到一圈薄边和一点点雾 */
+  .film { box-shadow: inset 0 0 0 calc(1px * var(--e, 0)) rgba(255,255,255,.55); background: rgba(255,255,255,calc(.07 * var(--e, 0))); }
+  .common { --body: linear-gradient(150deg, #34353c, #26272d 55%, #2f3037); --edge: #232429; }
+  .rare   { --body: linear-gradient(150deg, #474b53, #34373e 55%, #41454d); --edge: #3a3d44; }
+  .holo   { --body: linear-gradient(150deg, #23232a, #17171c 55%, #202027); --edge: #1d1d23; --rimw: 2px; --rimc: linear-gradient(135deg, #8d93a0, #c9ccd4 50%, #80868f); }
+  .ultra  { --body: linear-gradient(150deg, #23222a, #17161c 55%, #201f26); --edge: #4a3816; --rimw: 3px; --rimc: linear-gradient(135deg, #8a6a2a, #e3c27a 45%, #b48a3a 70%, #7a5c22); }
+  .secret { --body: linear-gradient(150deg, #2e2638, #1f1a29 55%, #2a2333); --edge: #2a2433; --rimw: 2px; --rimc: linear-gradient(135deg, #b493b8, #e6d2ea 50%, #9a7aa0); }
+  .art .win { border-radius: var(--wr, 8px); }
+  .slab.single { --edge: #e6e1d6; } .slab.single .body { display: none; } .slab.single .art .win::after { display: none; }
+  .pcap { display: none; position: absolute; right: 10px; bottom: 9px; font: 700 8px/1 ui-monospace, monospace; letter-spacing: .12em; color: rgba(255,255,255,.75); }
+  .slab.single .pcap { display: block; }
+  /* 卡背 */
+  .back { background: none; display: block; overflow: hidden; }
+  .bk-print { position: absolute; inset: 0; border-radius: inherit; display: grid; place-items: center;
+    background: radial-gradient(70% 55% at 50% 42%, color-mix(in srgb, var(--accent) 55%, #2b2560), #15122e 75%); }
+  .bk-print::before { content: ""; position: absolute; inset: 8px; border-radius: 8px; border: 1.5px solid rgba(255,255,255,.35); }
+  .bk-print::after { content: ""; position: absolute; inset: 0; opacity: .14;
+    background: radial-gradient(circle, #fff 1.2px, transparent 1.6px) 0 0 / 18px 18px, radial-gradient(circle, #fff 1px, transparent 1.4px) 9px 9px / 18px 18px; }
+  .bk-logo { position: relative; z-index: 1; display: grid; justify-items: center; gap: 6px; color: #fff; }
+  .bk-logo svg { width: 84px; fill: #ffd27a; }
+  .bk-logo b { font: 900 30px/1 Outfit, system-ui, sans-serif; letter-spacing: .22em; }
+  .bk-logo small { font: 700 9px/1 ui-monospace, monospace; letter-spacing: .2em; opacity: .7; }
+  .bk-matte { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, #1d1c24, #121117 60%, #1a1920); }
+  .bk-matte canvas.bk-pat { opacity: .12; }
+  .bk-ring { position: absolute; inset: 0; border-radius: inherit; background: var(--body); }
+  .bk-stamp { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font: 800 9px/1 ui-monospace, monospace; letter-spacing: .2em;
+    background: linear-gradient(100deg, #8a6a2a, #ffe7a3 calc(45% + var(--ry, 0) * .6%), #b48a3a calc(60% + var(--ry, 0) * .6%), #7a5c22); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hint { position: fixed; left: 32px; bottom: 30px; font-size: 12px; color: rgba(30, 26, 45, .5); max-width: 250px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="title"><h1 id="name">ASTRAL</h1><p id="code">NOVA-12</p></div>
+<div class="panel" id="panel">
+  <h3>形态</h3>
+  <div class="grid" data-k="fmt"><button data-v="single">单片</button><button data-v="framed">框卡</button><button data-v="slab">卡砖</button></div>
+  <h3>光栅卡背 <span>卡砖才有</span></h3>
+  <div class="grid" style="--n:2" data-k="len"><button data-v="0">变画</button><button data-v="1">立体</button></div>
+  <h3>② 卡身 <span>外框材质</span></h3>
+  <div class="grid" data-k="body"><button data-v="0">哑光</button><button data-v="1">磨砂亮晶</button><button data-v="2">拉丝金属</button></div>
+  <h3>③ 图案 <span>印在卡画里的膜</span></h3>
+  <div class="grid" data-k="foil"><button data-v="0">无</button><button data-v="1">激光</button><button data-v="2">碎冰</button></div>
+  <h3>④ 局部加工 <span>只做一部分</span></h3>
+  <div class="grid" style="--n:4" data-k="dust"><button data-v="0">无</button><button data-v="1">粉钻</button><button data-v="2">磨砂</button><button data-v="3">亮晶粉</button></div>
+  <h3>&nbsp;&nbsp;&nbsp;位置</h3>
+  <div class="grid" style="--n:4" data-k="pat"><button data-v="halo">光环</button><button data-v="stars">星点</button><button data-v="spray">喷砂</button><button data-v="band">斜带</button></div>
+  <h3>&nbsp;&nbsp;&nbsp;颜色</h3>
+  <div class="grid" style="--n:4" data-k="tint"><button data-v="pink">粉</button><button data-v="silver">银</button><button data-v="gold">金</button><button data-v="iri">幻彩</button></div>
+  <h3>⑤ 覆膜 <span>最上面一层</span></h3>
+  <div class="grid" style="--n:2" data-k="film"><button data-v="0">亮膜</button><button data-v="1">哑膜</button></div>
+  <h3>视角</h3>
+  <div class="grid"><button id="cruise" class="on">巡航</button><button id="explode">拆解</button><button id="flip">翻面</button></div>
+</div>
+<div class="stage"><div class="slab" id="slab"></div></div>
+<div class="strip" id="strip"></div>
+<div class="hint">一张卡五层：卡底 → 卡身 → 图案 → 局部加工（粉钻 / 磨砂 / 亮晶粉，只做一部分）→ 覆膜。每层材质不同、各自受光。点「拆解」把五层分开看。</div>
+<script type="module">
+import { CARD_POOL } from '../src/cards-config.js';
+const RCODE = { common: 'C', rare: 'R', holo: 'HR', ultra: 'UR', secret: 'SP' };
+const RCN = { common: '普通', rare: '稀有', holo: '闪卡', ultra: '超稀有', secret: '秘藏' };
+// 每种稀有度的默认配方：不是全镜面，哑光为主，局部才加粉钻 / 磨砂
+const RECIPE = {
+  common: { body: 0, foil: 0, dust: 0, pat: 'stars', tint: 'silver', film: 1 },
+  rare:   { body: 1, foil: 0, dust: 2, pat: 'band', tint: 'silver', film: 0 },
+  holo:   { body: 0, foil: 1, dust: 1, pat: 'halo', tint: 'iri', film: 0 },
+  ultra:  { body: 0, foil: 0, dust: 1, pat: 'stars', tint: 'gold', film: 0 },
+  secret: { body: 1, foil: 2, dust: 1, pat: 'spray', tint: 'pink', film: 0 },
+};
+const TINTS = { pink: [1.0, 0.62, 0.8], silver: [0.86, 0.88, 0.93], gold: [1.0, 0.8, 0.45], iri: [-1, 0, 0] };
+const W = 300, H = 420;
+let B = 16, BB = 26, RAD = 22, T = 14, N = 16;
+// 三种形态：单片（薄、无框、满版）、框卡（薄、印一圈框）、卡砖（厚、带壳）
+const FMT = { single: { T: 2, B: 0, BB: 0, R: 12, N: 3 }, framed: { T: 4, B: 11, BB: 20, R: 16, N: 5 }, slab: { T: 14, B: 16, BB: 26, R: 22, N: 16 } };
+const CARD_FMT = { mochi: 'single', voxel: 'single', sprout: 'single', cloudy: 'single', blaze: 'single', ripple: 'single', amethyst: 'single', saturn: 'framed', nebula: 'framed', prismix: 'framed', helios: 'slab', astral: 'slab' };
+const q = new URLSearchParams(location.search);
+
+/* ───── 着色器：同一套光（左上主灯 + 右上弱灯），按层算不同材质，输出预乘透明度，层与层正常叠放 ───── */
+const VS = `attribute vec2 a; varying vec2 vUv; void main(){ vUv = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }`;
+const FS = `precision highp float;
+varying vec2 vUv;
+uniform sampler2D uMap;
+uniform vec2 uSize; uniform vec4 uWin; uniform float uPx;
+uniform vec3 uTx, uTy, uN, uEye, uL1, uL2, uTint;
+uniform int uLayer, uBody, uFoil, uDust, uFilm, uLenMode;
+uniform sampler2D uLen;
+float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec2 h2(vec2 p){ float a = h1(p); return vec2(a, h1(p + a + 17.1)); }
+vec3 spectral(float w){ float x = clamp((w - 400.) / 300., 0., 1.);
+  vec3 t = vec3(3.54541723, 2.86670055, 2.29421995) * (x - vec3(0.69548916, 0.49416934, 0.28269708));
+  return clamp(1. - t * t - vec3(0.02320775, 0.15936245, 0.53520021), 0., 1.); }
+vec3 grating(vec3 L, vec3 V, float phi, float d){
+  vec3 s = L + V; vec2 st = vec2(dot(s, uTx), dot(s, uTy)); vec2 g = vec2(cos(phi), sin(phi));
+  float along = abs(dot(st, g)), perp = dot(st, vec2(-g.y, g.x)); vec3 c = vec3(0.);
+  for (int m = 1; m <= 2; m++) { float lam = d * along / float(m); c += spectral(lam) * (lam > 380. && lam < 720. ? 1. : 0.) / float(m); }
+  return c * exp(-perp * perp / .03);
+}
+vec3 tintOf(float seed){ return uTint.r < 0. ? mix(vec3(.9), spectral(410. + 280. * seed), .45) : uTint * (.9 + .2 * seed); }
+vec4 over(vec4 t, vec4 b){ return t + b * (1. - t.a); }
+vec4 lightP(vec3 c){ c = 1. - exp(-c); return vec4(c, max(max(c.r, c.g), c.b)); }
+void main(){
+  vec2 px = vUv * uSize;
+  vec3 P = uTx * (px.x - uSize.x * .5) + uTy * (px.y - uSize.y * .5);
+  vec3 V = normalize(uEye - P);
+  if (dot(uN, V) <= 0.) { gl_FragColor = vec4(0.); return; }
+  vec4 mp = texture2D(uMap, vUv);
+  bool inWin = px.x > uWin.x && px.y > uWin.y && px.x < uWin.z && px.y < uWin.w;
+  float grain = h1(floor(px / uPx) * uPx + 0.37);
+  vec4 o = vec4(0.);
+  vec3 spec = vec3(0.);
+  // 粉钻 / 亮晶粉：两套错开的格子，每格最多一粒六角亮片（随机大小、转角、倾角），避免排成网格
+  float pat = mp.g;
+  float fd[2]; vec3 fn[2]; float fs[2]; float fk[2]; vec3 fb[2];
+  for (int g = 0; g < 2; g++) {
+    float cs = (g == 0 ? 2.9 : 3.8) * (uDust == 1 ? 1. : 1.25);
+    vec2 offv = vec2(float(g) * 1.37, float(g) * 2.11);
+    vec2 c = floor((px + offv) / cs);
+    vec2 fp = c * cs - offv + cs * (.15 + .7 * h2(c + float(g) * 9.7));
+    float rr = cs * (uDust == 1 ? .2 + .22 * h1(c + 9.1 + float(g)) : .12 + .1 * h1(c + 9.1));
+    float ang = h1(c + 4.4 + float(g)) * 6.28; vec2 d = px - fp; d = vec2(d.x * cos(ang) - d.y * sin(ang), d.x * sin(ang) + d.y * cos(ang));
+    vec2 ad = abs(d); float hx = max(ad.x * .866 + ad.y * .5, ad.y);
+    fd[g] = smoothstep(rr + uPx * .7, rr - uPx * .5, hx);
+    vec2 tl = (h2(c + 5.3 + float(g) * 3.) - .5) * .9; fn[g] = normalize(uTx * tl.x + uTy * tl.y + uN);
+    fs[g] = h1(c + 2.2 + float(g) * 5.);
+    fk[g] = h1(c + 1.7 + float(g) * 11.);
+    fb[g] = vec3(.32 + .38 * h1(c + 3.3 + float(g)));
+  }
+  // 磨砂亮晶（卡身）的稀疏亮点
+  vec2 bc = floor(px / 3.); vec2 bfp = bc * 3. + 3. * (.2 + .6 * h2(bc + 4.)); float bdisc = smoothstep(.55 + uPx * .7, .2, length(px - bfp));
+  vec2 btl = (h2(bc + 8.3) - .5) * .8; vec3 bnf = normalize(uTx * btl.x + uTy * btl.y + uN); float bkeep = h1(bc + 6.6);
+  for (int i = 0; i < 2; i++) {
+    vec3 Lp = i == 0 ? uL1 : uL2; float wl = i == 0 ? 1. : .55;
+    vec3 L = normalize(Lp - P), Hh = normalize(L + V);
+    float nh = max(dot(uN, Hh), 0.), nl = max(dot(uN, L), 0.), nv = max(dot(uN, V), 0.);
+    if (uLayer == 1) { // ② 卡身
+      if (uBody == 0) spec += vec3(pow(nh, 5.) * .07 + .012) * (.8 + .4 * grain) * wl;            // 哑光：只有很宽很淡的漫反射
+      else if (uBody == 1) {                                                                        // 磨砂亮晶：磨砂的雾 + 稀疏小亮点
+        spec += vec3(pow(nh, 4.) * .1 + .02) * (.7 + .6 * grain) * wl;
+        if (bkeep < .4) spec += vec3(1.) * bdisc * pow(max(dot(bnf, Hh), 0.), 500.) * 2.2 * wl;
+      } else {                                                                                       // 拉丝金属：横向拉丝 → 竖向长条光
+        vec3 hc = vec3(dot(Hh, uTx), dot(Hh, uTy), max(dot(Hh, uN), .05));
+        float wd = exp(-((hc.x / hc.z) * (hc.x / hc.z) / .002 + (hc.y / hc.z) * (hc.y / hc.z) / .1));
+        float row = h1(vec2(floor(px.y * 1.6), floor(px.x / 60.)));
+        spec += vec3(.93, .95, 1.) * wd * (.55 + .45 * row) * .7 * wl + vec3(pow(nh, 6.) * .04);
+      }
+    } else if (uLayer == 2) { // ③ 图案里的闪膜（只在背景，不在角色上）
+      if (mp.r > .01 && uFoil > 0) {
+        float phi = .74 + .14 * sin(px.y * .018 + px.x * .006), shard = 1.;
+        if (uFoil == 2) {
+          vec2 c = px / 7.; vec2 ip = floor(c); float best = 9.; vec2 id = ip;
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o2 = ip + vec2(x, y); vec2 qq = o2 + h2(o2) - c; float dd = dot(qq, qq); if (dd < best) { best = dd; id = o2; } }
+          phi += (h1(id + 3.7) - .5) * .9; shard = .45 + .55 * h1(id + 8.1);
+        }
+        float lines = uFoil == 1 ? .82 + .18 * sin((px.x * .7071 - px.y * .7071) * 2.1) : 1.;
+        spec += (grating(L, V, phi, 760.) * .7 * lines * shard + vec3(pow(nh, 300.) * .4)) * mp.r * wl;
+      }
+    } else if (uLayer == 3) { // ④ 局部加工
+      for (int g = 0; g < 2; g++) {
+        if (pat > .01 && uDust == 1 && fk[g] < pat * .8) // 粉钻：亮片按自己的角度闪
+          spec += mix(tintOf(fs[g]), vec3(1.), .4) * fd[g] * pow(max(dot(fn[g], Hh), 0.), 150.) * 3. * wl;
+        if (pat > .01 && uDust == 3 && fk[g] < .4 * pat) // 亮晶粉：磨砂里夹着稀疏的细亮点
+          spec += mix(tintOf(fs[g]), vec3(1.), .55) * fd[g] * pow(max(dot(fn[g], Hh), 0.), 420.) * 2.6 * wl;
+      }
+      if (pat > .01 && (uDust == 2 || uDust == 3)) // 磨砂：宽而柔的亮雾
+        spec += vec3(pow(nh, 5.) * .16) * pat * (.75 + .5 * grain) * wl;
+    } else { // ⑤ 覆膜
+      float fres = 1. + 3. * pow(1. - nv, 5.);
+      if (uFilm == 0) spec += vec3(pow(nh, 900.) * .5 + pow(nh, 90.) * .09 + pow(nh, 12.) * .02) * fres * wl;
+      else spec += vec3(pow(nh, 7.) * .07) * (.85 + .3 * grain) * fres * wl;
+    }
+  }
+  // 各层自己的「底色」：粉钻是不透明的亮片，磨砂是一层白雾，哑膜是一层很淡的雾
+  if (uLayer == 3 && pat > .01) {
+    if (uDust == 1) for (int g = 0; g < 2; g++) if (fk[g] < pat * .8) { vec3 tc = tintOf(fs[g]) * fb[g]; float a = fd[g] * .85; o = over(vec4(tc * a, a), o); }
+    if (uDust == 2 || uDust == 3) { float a = pat * (.2 + .1 * grain); o = over(vec4(vec3(.93, .94, .98) * a, a), o); }
+  }
+  if (uLayer == 4 && uFilm == 1) { float a = .045 + .02 * grain; o = vec4(vec3(.95) * a, a); }
+  // ───── 卡背 ─────
+  if (uLayer >= 5) {
+    spec = vec3(0.);
+    vec3 lc = vec3(0.); float shade = 1.; bool lens = uLayer == 7 && inWin;
+    float Pp = 3.2, li = floor(px.x / Pp), u = fract(px.x / Pp);
+    for (int i = 0; i < 2; i++) {
+      vec3 Lp = i == 0 ? uL1 : uL2; float wl = i == 0 ? 1. : .55;
+      vec3 L = normalize(Lp - P), Hh = normalize(L + V);
+      float nh = max(dot(uN, Hh), 0.), nv = max(dot(uN, V), 0.);
+      float fres = 1. + 3. * pow(1. - nv, 5.);
+      if (uLayer == 5) // 单片：纸卡印刷 + 一层光油，柔光扫过，带一点纸纹
+        spec += vec3(pow(nh, 160.) * .32 + pow(nh, 16.) * .07) * (.85 + .3 * grain) * fres * wl;
+      else if (uLayer == 6) { // 框卡：哑光底 + 局部亮油（图案只在对光时亮）
+        float m = texture2D(uLen, vUv).a;
+        spec += vec3(pow(nh, 4.) * .035) * wl + vec3(pow(nh, 600.) * .75 + pow(nh, 60.) * .16) * m * fres * wl;
+      } else if (lens) { // 卡砖：光栅——每条棱是一根小柱面透镜，棱上有一道细亮线随角度滑动
+        float ph = (u - .5) * 1.5; vec3 nl = normalize(uTx * sin(ph) + uN * cos(ph));
+        float c = max(dot(nl, Hh), 0.);
+        spec += vec3(pow(c, 90.) * .22 + pow(c, 700.) * .55) * wl;
+      } else spec += vec3(pow(nh, 5.) * .06 + .01) * wl; // 卡砖外框：哑光
+    }
+    if (lens) {
+      vec2 ws = uWin.zw - uWin.xy; vec2 lp = (vec2(mix(px.x, (li + .5) * Pp, .45), px.y) - uWin.xy) / ws;
+      float vx = dot(V, uTx);
+      vec3 col;
+      if (uLenMode == 0) { // 变画：看的角度决定透镜下面露出哪一幅的那一条
+        float qv = clamp(1. + vx * 4.2 + (h1(vec2(li, 3.)) - .5) * .1, 0., 2.);
+        col = vec3(0.); float ws2 = 0.;
+        for (int k = 0; k < 3; k++) { float w = smoothstep(.62, .3, abs(qv - float(k))); col += w * texture2D(uLen, vec2((float(k) + clamp(lp.x, 0., 1.)) / 3., lp.y)).rgb; ws2 += w; }
+        col /= max(ws2, .001);
+      } else { // 立体：三层画面各自按深度横向错开
+        vec4 acc = vec4(0.);
+        for (int k = 2; k >= 0; k--) {
+          float dpx = (k == 0 ? -16. : k == 1 ? 2. : 18.) * vx;
+          vec2 sp = vec2(clamp(lp.x + dpx / ws.x, 0., 1.), lp.y);
+          vec4 t = texture2D(uLen, vec2((float(k) + sp.x) / 3., sp.y));
+          acc = acc + t * (1. - acc.a);
+        }
+        col = acc.rgb;
+      }
+      shade = .92 + .08 * cos((u - .5) * 3.14);
+      col = col * shade;
+      col = 1. - (1. - col) * (1. - (1. - exp(-spec)));
+      gl_FragColor = vec4(col, 1.); return;
+    }
+  }
+  if (uLayer == 3 && pat <= .01) spec = vec3(0.);
+  gl_FragColor = over(lightP(spec), o);
+}`;
+
+const glc = document.createElement('canvas');
+const gl = glc.getContext('webgl', { premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
+const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const aLoc = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
+const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+const U = new Proxy({}, { get: (_, n) => gl.getUniformLocation(pr, n) });
+const DPR = Math.min(2, devicePixelRatio || 1);
+glc.width = W * DPR; glc.height = H * DPR; gl.viewport(0, 0, glc.width, glc.height);
+
+/* ───── 区域图：R = 图案里能上闪膜的背景（扣掉角色），G = 局部加工的形状（也扣掉角色） ───── */
+let rnd;
+const seeded = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
+function star4(g, x, y, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4 - Math.PI / 2, rr = i % 2 ? r * 0.28 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
+async function buildMap() {
+  const S = 2, cw = W * S, ch = H * S;
+  const mk = () => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, 0); return [c, g]; };
+  const img = slab.querySelector('.art img'); try { await img.decode(); } catch {}
+  const sc = Math.min(img.offsetWidth / img.naturalWidth, img.offsetHeight / img.naturalHeight);
+  const iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
+  const ix = B + img.offsetLeft + (img.offsetWidth - iw) / 2, iy = B + img.offsetTop + (img.offsetHeight - ih) / 2;
+  const cut = (g) => { g.globalCompositeOperation = 'destination-out'; g.filter = 'blur(1px)'; g.drawImage(img, ix, iy, iw, ih); g.filter = 'none'; g.globalCompositeOperation = 'source-over'; };
+  const winClip = (g) => { g.beginPath(); g.roundRect(B, B, W - 2 * B, H - B - BB, st.fmt === 'single' ? RAD : 8); g.clip(); };
+  const [hc, hg] = mk(); winClip(hg); hg.fillStyle = '#fff'; hg.fillRect(0, 0, W, H); cut(hg);
+  const [pc, pg] = mk(); winClip(pg); rnd = seeded(11 + CARD_POOL.indexOf(def));
+  const cx = ix + iw / 2, cy = iy + ih / 2, ww = W - 2 * B, wh = H - B - BB;
+  if (st.pat === 'halo') {
+    const r0 = Math.max(iw, ih) * 0.5, gr = pg.createRadialGradient(cx, cy, r0 * 0.72, cx, cy, r0 * 1.32);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.35, 'rgba(255,255,255,1)'); gr.addColorStop(0.62, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    pg.fillStyle = gr; pg.fillRect(0, 0, W, H);
+  } else if (st.pat === 'stars') {
+    pg.fillStyle = '#fff';
+    for (let i = 0; i < 16; i++) { const x = B + rnd() * ww, y = B + rnd() * wh * 0.92, r = 7 + rnd() ** 2 * 18; if (Math.hypot(x - cx, y - cy) > Math.max(iw, ih) * 0.42) star4(pg, x, y, r); }
+  } else if (st.pat === 'spray') {
+    const gr = pg.createRadialGradient(W - B, B, 0, W - B, B, Math.hypot(ww, wh) * 0.72);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    pg.fillStyle = gr; pg.fillRect(0, 0, W, H);
+  } else {
+    pg.save(); pg.translate(W / 2, H * 0.3); pg.rotate(-0.42);
+    const gr = pg.createLinearGradient(0, -48, 0, 48); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.25, '#fff'); gr.addColorStop(0.75, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    pg.fillStyle = gr; pg.fillRect(-W, -48, W * 2, 96); pg.restore();
+  }
+  cut(pg);
+  const a = hg.getImageData(0, 0, cw, ch).data, b = pg.getImageData(0, 0, cw, ch).data, out = new Uint8Array(cw * ch * 4);
+  for (let i = 0; i < out.length; i += 4) { out[i] = a[i + 3]; out[i + 1] = b[i + 3]; out[i + 3] = 255; }
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cw, ch, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  await buildBack();
+  mapReady = true; dirty = true;
+}
+
+/* ───── 卡背 ───── */
+const tex2 = gl.createTexture();
+gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex2);
+for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+gl.activeTexture(gl.TEXTURE0);
+function backHtml(n) {
+  const logo = `<div class="bk-logo">${star}<b>NOVA</b><small>COLLECTIBLE CARD</small></div>`;
+  if (st.fmt === 'single') return `<div class="bk-print">${logo}</div>`;
+  if (st.fmt === 'framed') return `<div class="bk-matte"><canvas class="bk-pat"></canvas></div>`;
+  return `<div class="bk-ring"></div><div class="bk-stamp">No.${def.serial}</div>`;
+}
+// 局部亮油的图案：星格 + 中间的大星标 + NOVA 字样（框卡卡背，平时只看得到很淡的印刷）
+function spotPattern(g, w, h) {
+  g.fillStyle = '#fff'; g.strokeStyle = '#fff';
+  for (let y = 14; y < h; y += 26) for (let x = 14 + ((y / 26) % 2) * 13; x < w; x += 26) star4(g, x, y, 4);
+  g.lineWidth = 2; g.beginPath(); g.roundRect(10, 10, w - 20, h - 20, 10); g.stroke();
+  g.clearRect(w / 2 - 70, h / 2 - 92, 140, 160);
+  star4(g, w / 2, h / 2 - 30, 52);
+  g.font = '900 30px Outfit, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('NOVA', w / 2, h / 2 + 52);
+}
+const loadImg = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = src; });
+async function buildBack() {
+  const S = 2;
+  const upload = (src) => { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.activeTexture(gl.TEXTURE0); };
+  if (st.fmt === 'framed') {
+    const c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d'); g.scale(S, S); spotPattern(g, W, H);
+    const shown = slab.querySelector('.bk-pat'); shown.width = W * S; shown.height = H * S; const sg = shown.getContext('2d'); sg.scale(S, S); spotPattern(sg, W, H);
+    // 卡背从背面看是左右镜像的平面，着色器按卡背自己的坐标取图，所以这里不翻
+    upload(c);
+  } else if (st.fmt === 'slab') {
+    const ww = W - 2 * B, wh = H - 2 * B, fw = ww * S, fh = wh * S;
+    const at = document.createElement('canvas'); at.width = fw * 3; at.height = fh; const g = at.getContext('2d');
+    const img = await loadImg(slab.querySelector('.art img').src);
+    const fit = (x, y, w, h, k) => { const sc = Math.min(w / img.width, h / img.height) * k; g.drawImage(img, x + (w - img.width * sc) / 2, y + (h - img.height * sc) / 2, img.width * sc, img.height * sc); };
+    const bgGrad = (x) => { const gr = g.createRadialGradient(x + fw / 2, fh * 0.42, 0, x + fw / 2, fh * 0.42, fh * 0.7); gr.addColorStop(0, def.edgeColor); gr.addColorStop(1, '#0e0b22'); g.fillStyle = gr; g.fillRect(x, 0, fw, fh); };
+    const logo = (x, a) => { g.save(); g.globalAlpha = a; g.fillStyle = '#ffd27a'; star4(g, x + fw / 2, fh * 0.4, fw * 0.2); g.fillStyle = '#fff'; g.font = `900 ${fw * 0.13}px Outfit, system-ui, sans-serif`; g.textAlign = 'center'; g.fillText('NOVA', x + fw / 2, fh * 0.66); g.restore(); };
+    if (st.len === 0) { // 变画：卡背标志 → 角色 → 稀有度徽记
+      bgGrad(0); logo(0, 1);
+      const gr = g.createLinearGradient(fw, 0, fw * 2, fh); gr.addColorStop(0, '#1a1440'); gr.addColorStop(1, '#3a2470'); g.fillStyle = gr; g.fillRect(fw, 0, fw, fh);
+      g.save(); g.beginPath(); g.rect(fw, 0, fw, fh); g.clip(); g.fillStyle = def.windowBg.includes('gradient') ? '#2a2460' : def.windowBg; fit(fw, 0, fw, fh, 0.92); g.restore();
+      g.fillStyle = '#100c26'; g.fillRect(fw * 2, 0, fw, fh);
+      g.strokeStyle = def.edgeColor; g.lineWidth = 6 * S; g.beginPath(); g.arc(fw * 2.5, fh * 0.45, fw * 0.3, 0, 7); g.stroke();
+      g.fillStyle = '#fff'; g.font = `900 ${fw * 0.24}px Outfit, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(RCODE[def.rarity], fw * 2.5, fh * 0.45);
+      g.font = `700 ${fw * 0.055}px ui-monospace, monospace`; g.fillStyle = def.edgeColor; g.fillText(RCN[def.rarity] + ' · ' + def.serial, fw * 2.5, fh * 0.75);
+    } else { // 立体：背景星空 / 中间光环 / 最前面的星标
+      bgGrad(0); rnd = seeded(5); g.fillStyle = '#fff';
+      for (let i = 0; i < 160; i++) { g.globalAlpha = 0.3 + rnd() * 0.7; g.beginPath(); g.arc(rnd() * fw, rnd() * fh, 0.6 + rnd() * 1.6 * S, 0, 7); g.fill(); }
+      g.globalAlpha = 1;
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2 * S;
+      for (const r of [0.28, 0.38]) { g.beginPath(); g.ellipse(fw * 1.5, fh * 0.42, fw * r, fw * r * 0.36, -0.35, 0, 7); g.stroke(); }
+      g.fillStyle = def.edgeColor; for (let i = 0; i < 6; i++) { const a = i * 1.05; g.beginPath(); g.arc(fw * 1.5 + Math.cos(a) * fw * 0.38, fh * 0.42 + Math.sin(a) * fw * 0.137, 3 * S, 0, 7); g.fill(); }
+      logo(fw * 2, 1);
+    }
+    upload(at);
+  }
+}
+
+/* ───── 卡片 ───── */
+const slab = document.getElementById('slab');
+let prevKey = '';
+let def, st = {}, mapReady = false, dirty = true, ex = 0, exT = q.get('ex') === '1' ? 1 : 0, cruise = !q.has('ry');
+const star = '<svg viewBox="0 0 100 100"><path d="M50 4 61.5 38.5 96 50 61.5 61.5 50 96 38.5 61.5 4 50 38.5 38.5Z"/></svg>';
+const LAYERS = ['body', 'art', 'dust', 'film'];
+const zA = (l) => T / 2 + { base: -1.2, body: -0.9, art: -0.6, dust: -0.3, film: 0.1 }[l];
+const gapk = (l) => (st.fmt === 'single' ? { base: 0, body: 0, art: 1, dust: 2, film: 3 } : { base: 0, body: 1, art: 2, dust: 3, film: 4 })[l];
+function build(id, keep) {
+  def = CARD_POOL.find((d) => d.id === id);
+  const n = String(CARD_POOL.indexOf(def) + 1).padStart(2, '0');
+  if (!keep) {
+    st = { ...RECIPE[def.rarity], fmt: CARD_FMT[def.id], len: def.rarity === 'secret' ? 1 : 0 };
+    for (const k of Object.keys(st)) if (q.has(k)) st[k] = isNaN(+q.get(k)) ? q.get(k) : +q.get(k);
+  }
+  const F = FMT[st.fmt];
+  ({ T, B, BB, N } = F); RAD = F.R;
+  slab.className = `slab ${def.rarity} ${st.fmt}`;
+  for (const [k, v] of [['--B', B], ['--BB', BB], ['--R', RAD]]) slab.style.setProperty(k, v + 'px');
+  slab.style.setProperty('--wr', (st.fmt === 'single' ? RAD : 8) + 'px');
+  for (const el of [slab, document.body]) el.style.setProperty('--accent', def.edgeColor);
+  document.body.style.setProperty('--bg1', `color-mix(in srgb, ${def.edgeColor} 10%, #fbf9fc)`);
+  document.body.style.setProperty('--bg2', `color-mix(in srgb, ${def.edgeColor} 26%, #e9e5ee)`);
+  document.getElementById('name').textContent = def.name.toUpperCase();
+  document.getElementById('code').textContent = `NOVA-${n} · ${RCN[def.rarity]}`;
+  let slices = '';
+  for (let i = 0; i <= N; i++) slices += `<div class="slice" data-d="${((2 * i) / N - 1).toFixed(3)}" style="transform: translateZ(${(-T / 2 + ((T - 1.5) * i) / N).toFixed(2)}px)"></div>`;
+  slab.innerHTML = `
+    <div class="floor"></div>
+    <div class="plane shell" data-l="base">${slices}
+      <div class="plane back" style="transform: rotateY(180deg) translateZ(${T / 2 + 0.1}px)">${backHtml(n)}<canvas class="bk-gl"></canvas></div>
+      <div class="plane base" style="transform: translateZ(${zA('base')}px)"></div></div>
+    <div class="plane body" data-l="body"><div class="rim"></div><div class="ticks"></div>
+      <div class="caption"><span class="r">◆ ${RCODE[def.rarity]}</span><span>NOVA-${n} // ${def.name.toUpperCase()}</span><span>S01</span></div><canvas></canvas></div>
+    <div class="plane art" data-l="art"><div class="win"><div class="wbg" style="background:${def.windowBg}"></div><img src="../${def.character.image}" alt="">
+      <div class="tag"><b>${def.name}</b><small>${def.trait}</small></div><div class="pcap">NOVA-${n} · ${RCODE[def.rarity]}</div></div><canvas></canvas></div>
+    <div class="plane dust" data-l="dust"><canvas></canvas></div>
+    <div class="plane film" data-l="film"><canvas></canvas></div>`;
+  for (const c of slab.querySelectorAll('.plane canvas')) { c.width = W * DPR; c.height = H * DPR; }
+  prevKey = '';
+  mapReady = false; syncPanel(); buildMap();
+  for (const t of document.querySelectorAll('.thumb')) t.classList.toggle('on', t.dataset.id === id);
+}
+function syncPanel() {
+  for (const g of document.querySelectorAll('.grid[data-k]')) for (const b of g.children) b.classList.toggle('on', String(st[g.dataset.k]) === b.dataset.v);
+}
+document.getElementById('panel').addEventListener('click', (e) => {
+  const b = e.target.closest('button'), g = b?.parentElement;
+  if (!g?.dataset.k) return;
+  st[g.dataset.k] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v;
+  syncPanel();
+  if (g.dataset.k === 'fmt') build(def.id, true);
+  else if (g.dataset.k === 'pat' || g.dataset.k === 'len') { mapReady = false; buildMap(); } else dirty = true;
+});
+const cruiseBtn = document.getElementById('cruise'), exBtn = document.getElementById('explode');
+cruiseBtn.classList.toggle('on', cruise);
+cruiseBtn.onclick = () => cruiseBtn.classList.toggle('on', (cruise = !cruise));
+exBtn.onclick = () => exBtn.classList.toggle('on', !!(exT = exT ? 0 : 1));
+exBtn.classList.toggle('on', !!exT);
+let flipT = q.get('flip') === '1' ? 1 : 0, flip = flipT;
+const flipBtn = document.getElementById('flip');
+flipBtn.classList.toggle('on', !!flipT);
+flipBtn.onclick = () => flipBtn.classList.toggle('on', !!(flipT = flipT ? 0 : 1));
+const strip = document.getElementById('strip');
+strip.innerHTML = CARD_POOL.map((d) => `<div class="thumb" data-id="${d.id}" style="background:${d.windowBg}"><img src="../${d.character.image}" alt=""></div>`).join('');
+strip.addEventListener('click', (e) => { const t = e.target.closest('.thumb'); if (t) build(t.dataset.id); });
+
+let drag = null, ry = 0, rx = 0, rz = 0, dry = 0, drx = 0;
+slab.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, ry: dry, rx: drx }; slab.setPointerCapture(e.pointerId); });
+slab.addEventListener('pointermove', (e) => { if (drag) { dry = drag.ry + (e.clientX - drag.x) * 0.4; drx = drag.rx - (e.clientY - drag.y) * 0.3; } });
+addEventListener('pointerup', () => (drag = null));
+
+// 姿态：与 CSS 的 scale() rotateX() rotateY() rotateZ() 一致（y 朝下、z 朝观众）
+const rotOf = (rx, ry, rz, s) => { const a = (rx * Math.PI) / 180, b = (ry * Math.PI) / 180, c = (rz * Math.PI) / 180;
+  return ([x, y, z]) => {
+    const x0 = x * Math.cos(c) - y * Math.sin(c), y0 = x * Math.sin(c) + y * Math.cos(c);
+    const x1 = x0 * Math.cos(b) + z * Math.sin(b), z1 = -x0 * Math.sin(b) + z * Math.cos(b);
+    return [s * x1, s * (y0 * Math.cos(a) - z1 * Math.sin(a)), s * (y0 * Math.sin(a) + z1 * Math.cos(a))]; }; };
+const LIGHT1 = [-0.55 * 1300, -0.5 * 1300, 0.67 * 1300], LIGHT2 = [0.6 * 1500, -0.45 * 1500, 0.66 * 1500], EYE = [0, 30, 1500];
+const LAYER_ID = { body: 1, art: 2, dust: 3, film: 4 };
+function render(pose, zOf) {
+  const R = rotOf(...pose), Rn = rotOf(pose[0], pose[1], pose[2], 1);
+  gl.uniform1i(U.uMap, 0); gl.uniform2f(U.uSize, W, H); gl.uniform4f(U.uWin, B, B, W - B, H - BB); gl.uniform1f(U.uPx, 1 / DPR);
+  gl.uniform3fv(U.uTx, Rn([1, 0, 0])); gl.uniform3fv(U.uTy, Rn([0, 1, 0])); gl.uniform3fv(U.uN, Rn([0, 0, 1]));
+  gl.uniform1i(U.uBody, st.body); gl.uniform1i(U.uFoil, st.foil); gl.uniform1i(U.uDust, st.dust); gl.uniform1i(U.uFilm, st.film);
+  gl.uniform3fv(U.uTint, TINTS[st.tint]);
+  // 着色器里位置按「未缩放」的卡面算，所以把眼睛和灯换算到卡面自己的尺度里
+  const s = pose[3];
+  gl.uniform1i(U.uLen, 1); gl.uniform1i(U.uLenMode, st.len);
+  const facing = Rn([0, 0, 1])[2];
+  for (const k of LAYERS) {
+    if (facing < -0.15 || (k === 'body' && st.fmt === 'single')) continue;
+    const off = R([0, 0, zOf(k)]);
+    const rel = (p) => p.map((v, i) => (v - off[i]) / s);
+    gl.uniform3fv(U.uEye, rel(EYE)); gl.uniform3fv(U.uL1, rel(LIGHT1)); gl.uniform3fv(U.uL2, rel(LIGHT2));
+    gl.uniform1i(U.uLayer, LAYER_ID[k]);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const c = slab.querySelector(`.plane.${k} canvas`), g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height); g.drawImage(glc, 0, 0);
+  }
+  if (facing < 0.15) { // 卡背：坐标是卡背自己的（x 朝向翻过来后的右边）
+    gl.uniform3fv(U.uTx, Rn([-1, 0, 0])); gl.uniform3fv(U.uTy, Rn([0, 1, 0])); gl.uniform3fv(U.uN, Rn([0, 0, -1]));
+    gl.uniform4f(U.uWin, st.fmt === 'slab' ? B : 0, st.fmt === 'slab' ? B : 0, st.fmt === 'slab' ? W - B : W, st.fmt === 'slab' ? H - B : H);
+    const off = R([0, 0, -(T / 2 + 0.1)]);
+    const rel = (p) => p.map((v, i) => (v - off[i]) / s);
+    gl.uniform3fv(U.uEye, rel(EYE)); gl.uniform3fv(U.uL1, rel(LIGHT1)); gl.uniform3fv(U.uL2, rel(LIGHT2));
+    gl.uniform1i(U.uLayer, { single: 5, framed: 6, slab: 7 }[st.fmt]);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const c = slab.querySelector('.bk-gl'), g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height); g.drawImage(glc, 0, 0);
+  }
+}
+
+build(q.get('card') || 'astral');
+const still = q.get('t');
+let last = performance.now();
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function frame(now) {
+  const time = still ? +still : now / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!drag) { dry *= still ? 0 : 0.94; drx *= still ? 0 : 0.94; }
+  let baseY = cruise ? Math.sin(time * 0.5) * 24 : 0, baseX = cruise ? 6 + Math.sin(time * 0.37) * 6 : 0;
+  if (q.has('ry')) { baseY = +q.get('ry'); baseX = +(q.get('rx') || 8); }
+  ex += still ? exT - ex : (exT - ex) * Math.min(1, dt * 4);
+  const e = sm(0, 1, ex);
+  flip += still ? flipT - flip : (flipT - flip) * Math.min(1, dt * 5);
+  const ty = baseY * (1 - e) + dry + flip * 180, tx = baseX * (1 - e) + drx + e * 52, tz = -e * 24;
+  const k = still ? 1 : 0.12;
+  ry += (ty - ry) * k; rx += (tx - rx) * k; rz += (tz - rz) * k;
+  const s = 1 - 0.18 * e;
+  slab.style.transform = `scale(${s.toFixed(4)}) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
+  const gap = 52 * e;
+  slab.style.setProperty('--e', e.toFixed(3));
+  const zOf = (l) => zA(l) + gapk(l) * gap;
+  for (const p of slab.querySelectorAll('[data-l]')) p.style.transform = p.dataset.l === 'base' ? '' : `translateZ(${zOf(p.dataset.l).toFixed(2)}px)`;
+  const key = [rx, ry, rz, gap].map((v) => v.toFixed(2)).join();
+  if (mapReady && (dirty || key !== prevKey)) { render([rx, ry, rz, s], zOf); prevKey = key; dirty = false; lightEdges(rx, ry, rz, s); }
+  if (!still || !mapReady) requestAnimationFrame(frame); else document.body.dataset.ready = '1';
+}
+// 侧边：卡身是哑光或磨砂时侧边也是哑光；拉丝金属时侧边才是镜面
+const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const ETINT = { common: [190, 192, 200], rare: [236, 240, 248], holo: [200, 204, 214], ultra: [255, 224, 158], secret: [226, 206, 232] };
+function lightEdges(rx, ry, rz, s) {
+  const rot = rotOf(rx, ry, rz, s), Rn = rotOf(rx, ry, rz, 1), mirror = st.fmt !== 'single' && (st.body === 2 || def.rarity === 'ultra'), tint = st.fmt === 'single' ? [250, 248, 242] : ETINT[def.rarity];
+  const env = (p, n) => {
+    const v = norm([EYE[0] - p[0], EYE[1] - p[1], EYE[2] - p[2]]), nv = dot(n, v);
+    if (nv <= 0) return 0;
+    let sum = mirror ? 0.06 * Math.max(0, -(2 * nv * n[1] - v[1])) : 0.025;
+    for (const [Lp, w] of [[LIGHT1, 1], [LIGHT2, 0.55]]) {
+      const l = norm([Lp[0] - p[0], Lp[1] - p[1], Lp[2] - p[2]]);
+      if (!mirror) { const h = norm([l[0] + v[0], l[1] + v[1], l[2] + v[2]]); sum += w * (0.12 * Math.max(0, dot(n, l)) + 0.1 * Math.max(0, dot(n, h)) ** 6); continue; }
+      const r = [2 * nv * n[0] - v[0], 2 * nv * n[1] - v[1], 2 * nv * n[2] - v[2]], c = Math.max(0, dot(r, l));
+      sum += w * (c ** 260 * 1.2 + c ** 30 * 0.22);
+    }
+    return Math.min(1, sum);
+  };
+  const K = 9, sides = [['gl', -1, 0, 180], ['gr', 1, 0, 180], ['gt', 0, -1, 90], ['gb', 0, 1, 90]];
+  for (const el of slab.querySelectorAll('.slice')) {
+    const d = +el.dataset.d, z = (d * T) / 2;
+    for (const [k, sx, sy, ang] of sides) {
+      const n = Rn([sx * Math.cos(d), sy * Math.cos(d), Math.sin(d)]);
+      let stops = '';
+      for (let i = 0; i < K; i++) {
+        const t = i / (K - 1), along = (t - 0.5) * (sx ? H : W);
+        const b = env(rot([sx ? (sx * W) / 2 : along, sy ? (sy * H) / 2 : along, z]), n);
+        stops += `${i ? ',' : ''}rgba(${tint[0]},${tint[1]},${tint[2]},${b.toFixed(3)}) ${(t * 100).toFixed(1)}%`;
+      }
+      el.style.setProperty('--' + k, `linear-gradient(${ang}deg,${stops})`);
+    }
+  }
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
