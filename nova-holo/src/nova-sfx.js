@@ -72,3 +72,139 @@ export function wheelSettle() {
   click(a, t, 1900, 0.08, 1.4);
   click(a, t + 0.07, 1700, 0.035, 1.4);
 }
+
+/* ---------- 检视音效 ----------
+   低级档（普通、稀有）统一一套；高级档（闪耀、传说、秘藏）在同一底子上逐级叠加：
+   闪耀 +「叮」，传说 + 双音和弦，秘藏 + 三音和弦与上飘的星屑。 */
+const LEVEL = { common: 0, rare: 0, holo: 1, ultra: 2, secret: 3 };
+const CHORD = { 1: [1568], 2: [1318.5, 1975.5], 3: [1318.5, 1568, 1975.5] };
+let wnoise;
+let lastGlint = 0;
+
+function white(a) {
+  if (!wnoise) {
+    wnoise = a.createBuffer(1, Math.floor(a.sampleRate * 0.5), a.sampleRate);
+    const d = wnoise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return wnoise;
+}
+
+function env(a, t, peak, attack, dur) {
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  g.connect(a.destination);
+  return g;
+}
+
+// 「唰」/「嗖」：一段带通噪声，中心频率从 f0 滑到 f1
+function swish(a, t, dur, f0, f1, vol) {
+  const src = a.createBufferSource();
+  src.buffer = white(a);
+  const bp = a.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 1.4;
+  bp.frequency.setValueAtTime(f0, t);
+  bp.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  src.connect(bp).connect(env(a, t, vol, dur * 0.45, dur));
+  src.start(t);
+  src.stop(t + dur + 0.02);
+}
+
+// 「叮～」：几个正弦泛音，各自慢慢衰减
+function chime(a, t, freqs, vol, dur) {
+  freqs.forEach((f, i) => {
+    const tt = t + i * 0.035;
+    for (const [mul, v] of [[1, 1], [2.01, 0.22]]) {
+      const o = a.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f * mul;
+      o.connect(env(a, tt, (vol * v) / Math.sqrt(freqs.length), 0.006, dur));
+      o.start(tt);
+      o.stop(tt + dur + 0.02);
+    }
+  });
+}
+
+// 秘藏专属：往上飘的星屑
+function stardust(a, t, vol) {
+  for (let i = 0; i < 9; i++) {
+    const tt = t + 0.05 + i * 0.045 + Math.random() * 0.02;
+    const o = a.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = 2600 + i * 260 + Math.random() * 200;
+    o.connect(env(a, tt, vol * (1 - i / 12), 0.004, 0.12));
+    o.start(tt);
+    o.stop(tt + 0.14);
+  }
+  swish(a, t + 0.05, 0.5, 5000, 9000, vol * 0.5);
+}
+
+// 展柜灯亮起的低「嗡」
+function hum(a, t, vol, dur) {
+  for (const f of [110, 165]) {
+    const o = a.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = f;
+    o.connect(env(a, t, vol * (f === 110 ? 1 : 0.5), 0.09, dur));
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+}
+
+function sparkle(a, t, lv, vol = 1) {
+  if (!lv) return;
+  chime(a, t, CHORD[lv], (0.05 + lv * 0.012) * vol, 0.45 + lv * 0.25);
+  if (lv === 3) stardust(a, t, 0.03 * vol);
+}
+
+// 点卡放大
+export function inspectOpen(rarity) {
+  const a = audio();
+  if (!a) return;
+  const lv = LEVEL[rarity] || 0;
+  const t = a.currentTime;
+  swish(a, t, 0.28, 700, 3200, 0.12);
+  chime(a, t + 0.05, [1760], 0.025, 0.25); // 上扬的一点亮音
+  click(a, t + 0.5, 900, 0.05, 2); // 落定的「噗」
+  if (lv) hum(a, t + 0.18, 0.05 + lv * 0.02, 0.7 + lv * 0.2);
+  if (lv) sparkle(a, t + 0.5, lv, 0.6);
+}
+
+// 点空白处退出
+export function inspectClose() {
+  const a = audio();
+  if (!a) return;
+  swish(a, a.currentTime, 0.26, 2600, 600, 0.1);
+}
+
+// 点击翻面：「唰—啪」，高级卡尾巴上加「叮」
+export function inspectFlip(rarity) {
+  const a = audio();
+  if (!a) return;
+  const lv = LEVEL[rarity] || 0;
+  const t = a.currentTime;
+  swish(a, t, 0.2, 1200, 3800, 0.16);
+  click(a, t + 0.11, 2200, 0.13, 1.2); // 翻到侧面那一下「啪」
+  sparkle(a, t + 0.2, lv);
+}
+
+// 倾斜到上限：极轻的「嘀」
+export function inspectEdge() {
+  const a = audio();
+  if (!a) return;
+  chime(a, a.currentTime, [2637], 0.018, 0.12);
+}
+
+// 高光快速扫过（只有高级卡）
+export function inspectGlint(rarity) {
+  const lv = LEVEL[rarity] || 0;
+  const now = performance.now();
+  if (!lv || now - lastGlint < 420) return;
+  lastGlint = now;
+  const a = audio();
+  if (!a) return;
+  chime(a, a.currentTime, CHORD[lv].map((f) => f * 1.5), 0.016 + lv * 0.006, 0.35 + lv * 0.1);
+}

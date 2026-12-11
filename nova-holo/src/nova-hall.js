@@ -5,7 +5,7 @@
 import { CARD_POOL } from './cards-config.js';
 import { FUSE_NEED, RARITY_CN, EGG_PITY, getState, cardStock, canFuse } from './nova-store.js';
 import { eggSvg } from './nova-art.js';
-import { wheelTick, wheelSettle } from './nova-sfx.js';
+import { wheelTick, wheelSettle, inspectOpen, inspectClose, inspectFlip, inspectEdge, inspectGlint } from './nova-sfx.js';
 
 const N = CARD_POOL.length;
 const MODE_KEY = 'nova-hall-mode';
@@ -392,7 +392,8 @@ function openInspect(i) {
   card.setAttribute('aria-label', `${total ? def.name : '未收录的卡'}，点一下翻面`);
   const R = inspectRect();
   Object.assign(wrap.style, { left: `${R.cx - R.w / 2}px`, top: `${R.cy - R.h / 2}px`, width: `${R.w}px`, height: `${R.h}px` });
-  insp = { i, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, t0: performance.now() };
+  insp = { i, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, edge: false, rarity: def.rarity, t0: performance.now() };
+  inspectOpen(def.rarity);
   layer.hidden = false;
   root.classList.add('inspecting');
   cards[i].el.classList.add('is-lifted');
@@ -412,6 +413,7 @@ function openInspect(i) {
 function closeInspect() {
   if (!insp || insp.closing) return;
   insp.closing = true;
+  inspectClose();
   insp.flipped = false; // 退场时转回正面
   const layer = root.querySelector('#hallInspect');
   const wrap = layer.querySelector('.ins-wrap');
@@ -453,6 +455,12 @@ function bindInspect() {
     // 柔性上限：拖得越远越难再转，最多 ±26° / ±20°
     insp.ty = TILT_Y * Math.tanh(dx / 140);
     insp.tx = -TILT_X * Math.tanh(dy / 160);
+    // 拖到接近上限时轻轻「嘀」一下，回来一些后才会再响
+    const reach = Math.max(Math.abs(insp.ty) / TILT_Y, Math.abs(insp.tx) / TILT_X);
+    if (!insp.edge && reach > 0.93) {
+      insp.edge = true;
+      inspectEdge();
+    } else if (insp.edge && reach < 0.8) insp.edge = false;
     layer.querySelector('.ins-hint').classList.add('gone');
   });
   const up = () => {
@@ -463,6 +471,7 @@ function bindInspect() {
     insp.ty = 0;
     if (tap) {
       insp.flipped = !insp.flipped; // 只有点击才能翻面
+      inspectFlip(insp.rarity);
       layer.querySelector('.ins-hint').classList.add('gone');
     }
   };
@@ -471,7 +480,10 @@ function bindInspect() {
   card.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (insp) insp.flipped = !insp.flipped;
+      if (insp) {
+        insp.flipped = !insp.flipped;
+        inspectFlip(insp.rarity);
+      }
     }
   });
   // 点卡片以外的地方：退出检视
@@ -514,6 +526,8 @@ function inspectFrame(now) {
   insp.tvx += ax * dt;
   insp.gy += insp.tvy * dt;
   insp.gx += insp.tvx * dt;
+  // 高级卡：手一晃得快，高光扫过时会「叮」一下（翻面时不重复）
+  if (insp.drag && Math.abs(insp.baseV) < 60 && Math.hypot(insp.tvx, insp.tvy) > 150) inspectGlint(insp.rarity);
   const ry = insp.base + insp.gy;
   const rx = insp.gx;
   card.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
