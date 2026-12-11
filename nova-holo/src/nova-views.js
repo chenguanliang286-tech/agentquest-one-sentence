@@ -4,6 +4,7 @@ import { FUSE_NEED, RARITY_CN, canFuse, fuse, grantTrial, onPackOpened, onChange
 import { eggSvg } from './nova-art.js';
 import { initHome, showHome, hideHome } from './nova-home.js';
 import { initHall, showHall, hideHall, refresh as refreshHall } from './nova-hall.js';
+import { unlockSfx } from './nova-sfx.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -22,6 +23,47 @@ nav.innerHTML = NAV.map(
   (n) => `<a href="#${n.key === 'pull' ? 'pull' : n.key}" data-k="${n.key}"><svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor" aria-hidden="true">${n.icon}</svg><span>${n.label}</span>${n.key === 'hall' ? '<i class="nav-dot" hidden></i>' : ''}</a>`,
 ).join('');
 $('.top-bar').prepend(nav);
+
+/* ---------- 进入页 ----------
+   浏览器规定：网页在访客第一次点击、轻触或按键之前不能发出任何声音（鼠标划过不算）。
+   所以进来先显示一个「轻触进入」，这一下就是开启声音的那次点击，之后划卡、撕包的音效都能立刻响。
+   静音状态下没有声音需要开启，直接跳过。 */
+(() => {
+  let muted = false;
+  try {
+    muted = localStorage.getItem('smkt-pack-muted') === '1';
+  } catch {}
+  if (muted) return;
+  const gate = document.createElement('div');
+  gate.className = 'nova-gate';
+  gate.tabIndex = 0;
+  gate.setAttribute('role', 'button');
+  gate.setAttribute('aria-label', '轻触进入，开启音效');
+  gate.innerHTML = `
+    <div class="ng-inner">
+      <svg class="ng-star" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4 61.5 38.5 96 50 61.5 61.5 50 96 38.5 61.5 4 50 38.5 38.5Z"/></svg>
+      <strong class="ng-title">NOVA</strong>
+      <span class="ng-sub">星闪卡坊</span>
+      <span class="ng-tap">轻触进入</span>
+      <small class="ng-note">开启音效与全息光效</small>
+    </div>`;
+  document.body.append(gate);
+  const onKey = (e) => {
+    if (e.key === 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
+    enter(e);
+  };
+  const enter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (gate.classList.contains('out')) return;
+    unlockSfx(); // 抽卡页自己的音效引擎也在同一次点击里启动（它在 window 上监听了这次按下）
+    gate.classList.add('out');
+    removeEventListener('keydown', onKey, true);
+    setTimeout(() => gate.remove(), 650);
+  };
+  gate.addEventListener('pointerup', enter);
+  addEventListener('keydown', onKey, true); // 键盘用户按任意键也能进入
+})();
 
 /* ---------- 展馆 ---------- */
 initHall({

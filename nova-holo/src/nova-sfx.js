@@ -235,3 +235,12 @@ export function explodeIn() {
   click(a, t + 0.27, 1900, 0.13, 1.5);
   click(a, t + 0.31, 1500, 0.05, 1.5);
 }
+
+// 进入页面的那一下：在用户的第一次点击里启动音频（浏览器规定声音必须由一次点击/轻触/按键开启）
+export function unlockSfx() {
+  const a = audio();
+  if (!a) return;
+  const t = a.currentTime;
+  chime(a, t + 0.02, [1046.5, 1568], 0.03, 0.7);
+  swish(a, t, 0.4, 900, 4200, 0.04);
+}

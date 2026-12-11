@@ -509,7 +509,7 @@ function openInspect(i) {
   xb.setAttribute('aria-label', '拆解卡片');
   card.setAttribute('aria-label', `${total ? def.name : '未收录的卡'}，点一下翻面`);
   card.style.transform = 'none';
-  insp = { i, p: 0, fly: null, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, edge: false, rarity: def.rarity, ex: 0, exV: 0, exploded: false, t0: performance.now() };
+  insp = { i, p: 0, fly: null, flipped: false, base: 0, baseV: 0, tx: 0, ty: 0, tvx: 0, tvy: 0, gx: 0, gy: 0, drag: null, closing: false, edge: false, rarity: def.rarity, ex: 0, exV: 0, exploded: false, exWait: false, fin: 1, finT: 1, t0: performance.now() };
   inspectOpen(def.rarity);
   // 同一帧里：先把放大层摆成和原卡一模一样，再藏起原卡，所以起飞瞬间看不出替换
   applyLook();
@@ -524,7 +524,7 @@ function openInspect(i) {
 
 /* ---------- 拆解 ---------- */
 function setExplode(on) {
-  if (!insp || insp.closing || insp.exploded === on) return;
+  if (!insp || insp.closing || (insp.exploded || insp.exWait) === on) return;
   const layer = root.querySelector('#hallInspect');
   const card = layer.querySelector('.ins-card');
   const xb = layer.querySelector('.ins-explode');
@@ -536,11 +536,21 @@ function setExplode(on) {
   xb.title = on ? '合起卡片' : '拆解卡片';
   if (on) {
     insp.flipped = false; // 拆的是正面这一叠
-    card.classList.add('exploding');
     explodeOut(insp.rarity, card.querySelectorAll('.ins-layer').length);
+    // 有闪膜的卡：先把卡面上的闪光收掉（约 0.12 秒），再换成分层开始拆，避免一帧之间光泽突变
+    insp.finT = 0;
+    if (card.matches('.r-rare, .r-holo, .r-ultra, .r-secret') && !card.matches('.locked') && insp.fin > 0.01) {
+      insp.exploded = false;
+      insp.exWait = true;
+    } else {
+      insp.fin = 0;
+      card.classList.add('exploding');
+    }
     hint.textContent = '拖动转着看每一层 · 点卡片或按钮合起';
     hint.classList.remove('gone');
   } else {
+    insp.exWait = false;
+    if (!card.classList.contains('exploding')) insp.finT = 1; // 还没真正拆开就取消：闪光直接回来
     explodeIn();
     hint.classList.add('gone');
   }
@@ -555,6 +565,8 @@ function paintLayers(ex) {
   const gap = card.offsetHeight * 0.19;
   // 卡封的亮膜和描边只在分开时才显出来：合在一起时它们和普通卡面一致，交接时不会亮度跳一下
   card.style.setProperty('--exf', smoothstep(0.02, 0.4, ex).toFixed(3));
+  // 星屑和分离出来的闪膜：合起时先淡掉，再合拢；拆开时先分开，再浮现
+  card.style.setProperty('--exs', smoothstep(0.35, 0.8, ex).toFixed(3));
   const s = 0.08;
   const md = s * (n - 1);
   els.forEach((el, i) => {
@@ -566,7 +578,10 @@ function paintLayers(ex) {
     const z = i * (gap * e + 2.5) - ((n - 1) / 2) * (gap * Math.max(0, ex) + 2.5);
     el.style.transform = `translateZ(${z.toFixed(2)}px)`;
   });
-  if (ex < 0.002 && !insp?.exploded) card.classList.remove('exploding');
+  if (ex < 0.002 && !insp?.exploded && card.classList.contains('exploding')) {
+    card.classList.remove('exploding');
+    if (insp) insp.finT = 1; // 合好了，卡面闪光慢慢回来
+  }
 }
 
 // 拆开时：卡片向后躺成斜俯视（rotateX），再在自身平面里转一个角（rotateZ），各层沿法线向上飘起。
@@ -638,7 +653,7 @@ function bindInspect() {
     insp.drag = null;
     insp.tx = 0;
     insp.ty = 0;
-    if (tap && insp.exploded) setExplode(false);
+    if (tap && (insp.exploded || insp.exWait)) setExplode(false);
     else if (tap) {
       insp.flipped = !insp.flipped; // 只有点击才能翻面
       inspectFlip(insp.rarity);
@@ -650,7 +665,7 @@ function bindInspect() {
   card.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (insp?.exploded) setExplode(false);
+      if (insp?.exploded || insp?.exWait) setExplode(false);
       else if (insp) {
         insp.flipped = !insp.flipped;
         inspectFlip(insp.rarity);
@@ -659,7 +674,7 @@ function bindInspect() {
   });
   layer.querySelector('.ins-explode').addEventListener('click', (e) => {
     e.stopPropagation();
-    if (insp) setExplode(!insp.exploded);
+    if (insp) setExplode(!(insp.exploded || insp.exWait));
   });
   // 点卡片和按钮以外的地方：退出检视
   layer.addEventListener('click', (e) => {
@@ -712,6 +727,14 @@ function inspectFrame(now) {
     return;
   }
   if (flying || insp.p < 1) applyLook();
+  // 卡面闪光的淡入淡出（拆开前收、合好后放）
+  insp.fin += clamp(insp.finT - insp.fin, -dt / 0.12, dt / 0.3);
+  card.style.setProperty('--fin', insp.fin.toFixed(3));
+  if (insp.exWait && insp.fin <= 0.001) {
+    insp.exWait = false;
+    insp.exploded = true;
+    card.classList.add('exploding');
+  }
   // 拆解弹簧：带一点点回弹
   const exGoal = insp.exploded ? 1 : 0;
   insp.exV += (90 * (exGoal - insp.ex) - 15 * insp.exV) * dt;
