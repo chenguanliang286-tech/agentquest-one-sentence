@@ -21,8 +21,8 @@ export const DEPTH_RATIO = 0.6;      // 楼进深 = 楼宽 × 0.6
 //            例：rooms: { '3-2': 5, '2-1': { room: 2, flip: true } }
 export const BUILDINGS = [
   { name: '红砖',       facade: 'facade_1.png', floors: 4, units: 4, color: '#9b4b3b',
-    grid: { left: 0, right: 0, top: 0, bottom: 0, offsetX: 0, offsetY: 0 },
-    window: { w: 0.5, h: 0.6, bottom: 0.12 },
+    grid: { left: 0.0141, right: 0.0136, top: 0.0686, bottom: 0, offsetX: 0, offsetY: 0 },
+    window: { w: 0.768, h: 0.7765, bottom: 0.1086 },
     rooms: {} },
   { name: '浅米色瓷砖', facade: 'facade_2.png', floors: 3, units: 2, color: '#d6c6a5',
     grid: { left: 0, right: 0, top: 0, bottom: 0, offsetX: 0, offsetY: 0 },
@@ -55,7 +55,7 @@ export const INTERIOR = {
   rooms: ['room_1.png', 'room_2.png', 'room_3.png', 'room_4.png',
           'room_5.png', 'room_6.png', 'room_7.png', 'room_8.png'],
   depth: 3,          // 房间进深（米）
-  backWall: 0.5,     // 后墙在房间图里占图宽 / 图高的比例
+  backWall: 0.52,    // 后墙在房间图里占图宽 / 图高的比例
   seed: 20261212,    // 随机分配房间图的种子：固定不变 → 刷新后分配不变
   tile: 512,         // 房间图在共用纹理里的边长（像素）
   brightness: 1.12,  // 暖光内透：整体提亮
