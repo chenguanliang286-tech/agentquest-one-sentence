@@ -184,7 +184,7 @@ function offIn(el, face) {
 }
 // 把一段 DOM 文字按同样的字体画进画布（烫金字的压凸用）
 function drawTextEl(g, el, face) {
-  if (!el || !el.textContent.trim()) return;
+  if (!el || !el.textContent.trim() || !el.getClientRects().length) return;
   const b = offIn(el, face), cs = getComputedStyle(el);
   g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
@@ -303,7 +303,7 @@ function foilBuildMap(card, def, locked) {
     g.globalCompositeOperation = 'source-over';
     // 名字栏：底色清掉再上菱形纹
     const pl = front.querySelector('.ins-plate');
-    if (pl && lk.plate) { const b = offIn(pl, front); g.globalCompositeOperation = 'lighter'; g.fillStyle = ch(lk.plate, 0, 0); g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 10); g.fill(); }
+    if (pl && pl.getClientRects().length && lk.plate) { const b = offIn(pl, front); g.globalCompositeOperation = 'lighter'; g.fillStyle = ch(lk.plate, 0, 0); g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 10); g.fill(); }
   }
   texUpload(foil.glx.tex.mapF, mc, 0);
   // 压凸：外框比画窗高一点（内沿是一道倒角），名字栏略高，烫金字凸起
@@ -315,7 +315,7 @@ function foilBuildMap(card, def, locked) {
   eg.filter = 'blur(1.4px)';
   eg.beginPath(); eg.rect(-4, -4, W + 8, H + 8); eg.roundRect(bw, bw, W - 2 * bw, H - bw - bb, rin); eg.fill('evenodd');
   const pl = front.querySelector('.ins-plate');
-  if (pl) { const b = offIn(pl, front); eg.globalAlpha = 0.45; eg.filter = 'blur(1px)'; eg.beginPath(); eg.roundRect(b.x, b.y, b.w, b.h, 10); eg.fill(); }
+  if (pl && pl.getClientRects().length) { const b = offIn(pl, front); eg.globalAlpha = 0.45; eg.filter = 'blur(1px)'; eg.beginPath(); eg.roundRect(b.x, b.y, b.w, b.h, 10); eg.fill(); }
   eg.globalAlpha = 1; eg.filter = 'blur(0.5px)';
   for (const el of front.querySelectorAll('.ins-plate strong, .sl-cap b')) drawTextEl(eg, el, front);
   texUpload(foil.glx.tex.embF, slopeOf(ec, 1), 1);
@@ -835,7 +835,6 @@ function faceFront(def, total) {
     <span class="ins-foil"></span><span class="ins-glare"></span>
     <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
     ${total ? `<span class="hc-count">×${total}</span>` : ''}
-    ${canFuse(def) ? '<span class="ins-pill">可合成</span>' : ''}
     <span class="ins-plate">${plateGlass(def, locked)}
       <strong class="foil-text">${locked ? '？？？' : esc(def.name)}</strong>
       <small>${locked ? '尚未收录' : esc(def.trait)}</small>
@@ -948,11 +947,18 @@ function applyLook() {
   if (wrap.style.height !== hk) wrap.style.height = hk;
   wrap.style.transform = `translate(${(cx - R.w / 2).toFixed(2)}px, ${(cy - R.h / 2).toFixed(2)}px) rotate(${lerp(c.lrot, 0, p).toFixed(3)}deg) scale(${k.toFixed(5)})`;
   // 飞行中才提升成独立图层；停稳后撤掉，让浏览器按最终大小重新栅格化（文字不发虚）
-  const wc = p > 0.001 && p < 0.999 ? 'transform' : 'auto';
-  if (wrap.style.willChange !== wc) wrap.style.willChange = wc;
+  // 清晰度：卡片带 3D 透视时，浏览器按大图尺寸画好再整体缩小，缩小时边框细线会发虚，落回轮盘那一帧「由虚变实」像边框跳了一下。
+  // 所以飞行中只要卡片是正对着的（没有 3D 旋转、没拆开）就不加透视，也不提升成固定分辨率的图层，每帧按当前大小清晰地画；
+  // 透视只在真的有 3D 角度时才用（停在大图里倾斜 / 翻面 / 拆解，或退出时还没摆正的那一段，那时卡片还很大）
+  const tf = card.style.transform || '';
+  const flat = p < 0.999 && !tf.includes('scale(') && [...tf.matchAll(/rotate[XYZ]\((-?[\d.]+)deg\)/g)].every((m) => Math.abs(+m[1]) < 0.02);
+  const pv3 = flat ? 'none' : '';
+  if (wrap.style.perspective !== pv3) wrap.style.perspective = pv3;
+  if (wrap.style.willChange) wrap.style.willChange = '';
 
-  const vmin = Math.min(innerWidth, innerHeight);
-  const k1 = clamp(vmin * 0.026, 12, 17) / 22; // 检视时角标的缩放
+  // 大图 = 轮盘里那张卡整体等比放大：版面里所有尺寸都是「轮盘里的值 × g」（g = 大图盒子宽 / 轮盘卡宽），
+  // 飞行全程不变，只有外层的 scale(k) 在变，所以边框粗细、圆角、角标字号、签名位置和轮盘里一模一样，只是大小不同
+  const g = R.w / c.lw;
   const day = document.documentElement.dataset.studioLight === 'day';
   const f = c.lf;
   // 投影：像放在桌上的实物，柔和、贴近
@@ -961,19 +967,19 @@ function applyLook() {
   const ss = lerp(-12 * scale, -14, p);
   const sa = day ? lerp(0.16 + 0.2 * f, 0.3, p) : lerp(0.3 + 0.26 * f, 0.55, p);
   const st = card.style;
-  st.setProperty('--kc', (lerp(scale, k1, p) / k).toFixed(4));
+  st.setProperty('--kc', g.toFixed(4));
   // 卡面底纹按「世界单位」排版再整体缩放：起飞时与轮盘里的条纹完全对齐，放大后像同一张卡被拿近
   st.setProperty('--bgk', (R.w / c.lw).toFixed(5));
   const B = bodyDims(CARD_POOL[insp.i]);
-  st.setProperty('--bw', `${(lerp(c.lbw * scale, R.w * B.bw, p) / k).toFixed(2)}px`);
+  st.setProperty('--bw', `${(c.lbw * g).toFixed(2)}px`);
   st.setProperty('--T', `${((R.w * B.T * smoothstep(0, 1, p)) / k).toFixed(2)}px`);
-  st.setProperty('--rad', `${(lerp(c.lrad * scale, clamp(R.w * 0.045, 18, 30), p) / k).toFixed(2)}px`);
+  st.setProperty('--rad', `${(c.lrad * g).toFixed(2)}px`);
   st.setProperty('--shadow', `0 ${(sy / k).toFixed(1)}px ${(sb / k).toFixed(1)}px ${(ss / k).toFixed(1)}px ${day ? `rgba(15,23,42,${sa.toFixed(3)})` : `rgba(8,5,25,${sa.toFixed(3)})`}`);
   st.setProperty('--bright', lerp(c.lbright, 1, p).toFixed(3));
   st.setProperty('--sheen-op', (c.lsheen * (1 - p)).toFixed(3));
   st.setProperty('--sheen-x', `${c.lsheenX.toFixed(1)}%`);
-  st.setProperty('--img', `${lerp(82, 84, p).toFixed(2)}%`);
-  st.setProperty('--imgup', `${lerp(0, -10, p).toFixed(2)}%`);
+  st.setProperty('--img', '82%');
+  st.setProperty('--imgup', '0%');
   st.setProperty('--pv', p.toFixed(3));
   st.setProperty('--pill-op', clamp(1 - p * 1.6).toFixed(3));
   st.setProperty('--plate-op', smoothstep(0.3, 1, p).toFixed(3));
@@ -990,6 +996,12 @@ function applyLook() {
   // 轮盘和背景只淡出（opacity），不再逐帧改模糊滤镜（很贵，手机上会掉帧）
   const dim = lerp(1, 0.18, p).toFixed(3);
   for (const el of dimmed()) el.style.opacity = dim;
+  // 交接：离轮盘只剩最后约 1% 的路程（2–3 像素）时，轮盘里那张卡先在下面显出来，飞着的这张在这几帧里淡出（打开时反过来淡入）。
+  // 两张几乎完全重合，交接那一帧不会因为两种绘制方式的亚像素差别（边框细线、抗锯齿）跳一下
+  const HAND = 0.012;
+  const wo = p < HAND ? (p / HAND).toFixed(3) : '';
+  if (wrap.style.opacity !== wo) wrap.style.opacity = wo;
+  c.el.classList.toggle('is-lifted', p >= HAND);
 }
 
 const dimmed = () => [world, info, root.querySelector('.hall-head')];
@@ -1030,8 +1042,7 @@ function openInspect(i) {
   inspectOpen(def.rarity);
   // 同一帧里：先把放大层摆成和原卡一模一样，再藏起原卡，所以起飞瞬间看不出替换
   applyLook();
-  layer.hidden = false;
-  cards[i].el.classList.add('is-lifted');
+  layer.hidden = false; // 原卡什么时候藏起来由 applyLook 按进度决定（起飞头几帧两张交叉淡入淡出）
   root.classList.add('inspecting');
   flyTo(1, OPEN_MS, easeOutCubic);
   layer.querySelector('.ins-hint').classList.remove('gone');
@@ -1191,6 +1202,7 @@ function finishClose() {
   // p 已经是 0：放大层和轮盘里的卡完全一样，直接交还
   cards[insp.i].el.classList.remove('is-lifted');
   layer.hidden = true;
+  layer.querySelector('.ins-wrap').style.opacity = '';
   root.classList.remove('inspecting');
   for (const el of dimmed()) { el.style.opacity = ''; el.style.filter = ''; }
   insp = null;
@@ -1291,8 +1303,8 @@ function inspectFrame(now) {
     }
   }
   if (insp.close) {
-    // 退场：角度跟着进度转回 0（p 降到 0.12 时已经摆正）
-    const a = smoothstep(0.12, Math.max(0.13, insp.close.p0), insp.p);
+    // 退场：角度跟着进度转回 0（p 降到 0.4 时已经摆正，之后正对着缩回轮盘，画面一直清晰）
+    const a = smoothstep(0.4, Math.max(0.41, insp.close.p0), insp.p);
     const rx = insp.close.rx * a;
     const ry = insp.close.ry * a;
     // 拆开着退出：各层边飞边合拢，落地前已合好
@@ -1614,6 +1626,7 @@ export function hideHall() {
     cards[insp.i].el.classList.remove('is-lifted');
     const layer = root.querySelector('#hallInspect');
     layer.hidden = true;
+    layer.querySelector('.ins-wrap').style.opacity = '';
     for (const el of dimmed()) { el.style.opacity = ''; el.style.filter = ''; }
     root.classList.remove('inspecting');
     insp = null;

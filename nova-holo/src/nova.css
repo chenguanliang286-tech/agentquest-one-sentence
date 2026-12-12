@@ -238,19 +238,7 @@ html[data-studio-light='day'] .hall-card.locked .hc-art { background: repeating-
 .hall-card.r-holo .hc-rarity { color: #5ce6ff; }
 .hall-card.r-ultra .hc-rarity { color: #ffcf5a; }
 .hall-card.r-secret .hc-rarity { color: var(--r-secret); }
-.hall-card.ready::after {
-  content: '可合成';
-  position: absolute;
-  left: 50%;
-  bottom: 16px;
-  translate: -50% 0;
-  padding: 7px 16px;
-  border-radius: 999px;
-  font: 700 22px/1 var(--font-ui);
-  color: #3a2410;
-  background: linear-gradient(180deg, #ffd98f, #f2a65c);
-  white-space: nowrap;
-}
+/* 卡面上不再显示「可合成」角标：合成用卡片下方现有的「合成 Q 版」按钮 */
 .hall-card:focus-visible { outline: 4px solid var(--n-warm); outline-offset: 6px; }
 
 .hall-info {
@@ -1076,11 +1064,11 @@ html[data-studio-light='day'] .hall-card {
 /* 角标、可合成、信息牌都挪进窗口里 */
 .hall-card .hc-rarity { top: calc(var(--bw, 0px) + 10px); left: calc(var(--bw, 0px) + 10px); }
 .hall-card .hc-count { top: calc(var(--bw, 0px) + 10px); right: calc(var(--bw, 0px) + 10px); }
-.hall-card.ready::after { bottom: calc(var(--bb, 0px) + 12px); }
 .ins-front .hc-rarity, .ins-front .hc-count, .ly-seal .hc-rarity, .ly-seal .hc-count { top: calc(var(--bw, 0px) + 10px * var(--kc)); }
 .ins-front .hc-rarity, .ly-seal .hc-rarity { left: calc(var(--bw, 0px) + 10px * var(--kc)); }
 .ins-front .hc-count, .ly-seal .hc-count { right: calc(var(--bw, 0px) + 10px * var(--kc)); }
 .ins-pill { bottom: calc(var(--bb, 0px) + 12px * var(--kc)); }
+.ins-card .ins-plate { display: none; } /* 名字栏只在大图里有、轮盘里没有：大图要和轮盘里同一个样子，所以不显示（卡名在轮盘下方的说明里） */
 .ins-plate { left: calc(var(--bw, 0px) + 3cqw); right: calc(var(--bw, 0px) + 3cqw); bottom: calc(var(--bb, 0px) + 3cqh); }
 .pg-art { left: -3cqw; bottom: -3cqh; width: calc(100cqw - 2 * var(--bw, 0px)); height: calc(100cqh - var(--bw, 0px) - var(--bb, 0px)); border-radius: var(--rin); }
 

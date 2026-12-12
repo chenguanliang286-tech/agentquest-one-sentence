@@ -3,7 +3,7 @@
    外框环的位置由各处自己给：--ri-t 上、--ri-x 左右、--ri-b 下（画窗离卡边的距离）。
    这一层是「轻量版」：抽卡卡面和展馆列表都用它；展馆点开大图时，光泽由 WebGL 接替（.gl-on 时隐藏这里的光）。 */
 .cs {
-  --tex: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22 fill=%22none%22 stroke=%22%23000%22%3E%3Cpath d=%22M0 20 20 0 40 20 20 40Z M10 10 30 30 M30 10 10 30%22 stroke-width=%22.45%22/%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%223%22 stroke-width=%22.35%22/%3E%3Ccircle cx=%220%22 cy=%220%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%2240%22 cy=%220%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%220%22 cy=%2240%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%2240%22 cy=%2240%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Cpath d=%22M5 27 9 24 13 26.5 15.5 31 M27 6 31 9.5 35 8%22 stroke-width=%22.4%22/%3E%3Cg fill=%22%23000%22 stroke=%22none%22%3E%3Ccircle cx=%225%22 cy=%2227%22 r=%22.9%22/%3E%3Ccircle cx=%229%22 cy=%2224%22 r=%22.7%22/%3E%3Ccircle cx=%2213%22 cy=%2226.5%22 r=%22.9%22/%3E%3Ccircle cx=%2215.5%22 cy=%2231%22 r=%22.6%22/%3E%3Ccircle cx=%2227%22 cy=%226%22 r=%22.8%22/%3E%3Ccircle cx=%2231%22 cy=%229.5%22 r=%22.9%22/%3E%3Ccircle cx=%2235%22 cy=%228%22 r=%22.6%22/%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%22.8%22/%3E%3C/g%3E%3C/svg%3E") 0 0 / 34px 34px;
+  --tex: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22 fill=%22none%22 stroke=%22%23000%22%3E%3Cpath d=%22M0 20 20 0 40 20 20 40Z M10 10 30 30 M30 10 10 30%22 stroke-width=%22.45%22/%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%223%22 stroke-width=%22.35%22/%3E%3Ccircle cx=%220%22 cy=%220%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%2240%22 cy=%220%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%220%22 cy=%2240%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%2240%22 cy=%2240%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Cpath d=%22M5 27 9 24 13 26.5 15.5 31 M27 6 31 9.5 35 8%22 stroke-width=%22.4%22/%3E%3Cg fill=%22%23000%22 stroke=%22none%22%3E%3Ccircle cx=%225%22 cy=%2227%22 r=%22.9%22/%3E%3Ccircle cx=%229%22 cy=%2224%22 r=%22.7%22/%3E%3Ccircle cx=%2213%22 cy=%2226.5%22 r=%22.9%22/%3E%3Ccircle cx=%2215.5%22 cy=%2231%22 r=%22.6%22/%3E%3Ccircle cx=%2227%22 cy=%226%22 r=%22.8%22/%3E%3Ccircle cx=%2231%22 cy=%229.5%22 r=%22.9%22/%3E%3Ccircle cx=%2235%22 cy=%228%22 r=%22.6%22/%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%22.8%22/%3E%3C/g%3E%3C/svg%3E") 0 0 / calc(34px * var(--kc, 1)) calc(34px * var(--kc, 1));
   --nx: 0;
   --ny: 0;
   --fcx: 50%;
@@ -81,17 +81,17 @@
     repeating-linear-gradient(112deg, #ff5f8f 0%, #ffd25c 3.5%, #5cffb0 7%, #5cc8ff 10.5%, #b07bff 14%, #ff5f8f 17.5%)
     calc(var(--nx) * 60% + var(--ny) * 25%) 0 / 260% 100%;
   /* 脸部留白 ∩（星点暗纹 ∪ 外框环） */
-  -webkit-mask: var(--face-hole), radial-gradient(circle, #000 0 1.1px, transparent 1.7px) 0 0 / 11px 11px, var(--ring);
+  -webkit-mask: var(--face-hole), radial-gradient(circle, #000 0 calc(1.1px * var(--kc, 1)), transparent calc(1.7px * var(--kc, 1))) 0 0 / calc(11px * var(--kc, 1)) calc(11px * var(--kc, 1)), var(--ring);
   -webkit-mask-composite: source-in, source-over, xor;
-  mask: var(--face-hole), radial-gradient(circle, #000 0 1.1px, transparent 1.7px) 0 0 / 11px 11px, var(--ring);
+  mask: var(--face-hole), radial-gradient(circle, #000 0 calc(1.1px * var(--kc, 1)), transparent calc(1.7px * var(--kc, 1))) 0 0 / calc(11px * var(--kc, 1)) calc(11px * var(--kc, 1)), var(--ring);
   mask-composite: intersect, add, exclude; }
 .cs.fx-h2 .cs-holo { --o: .55; }
 .cs.fx-h3 .cs-holo { --o: .5; }
 /* 2.5D / 3D：背景暗纹换成更密的菱形光栅、铺满 */
 .cs.fx-h3 .cs-holo {
-  -webkit-mask: var(--face-hole), repeating-linear-gradient(45deg, rgba(0, 0, 0, .4) 0 .8px, transparent .8px 5px), repeating-linear-gradient(-45deg, rgba(0, 0, 0, .4) 0 .8px, transparent .8px 5px), var(--ring);
+  -webkit-mask: var(--face-hole), repeating-linear-gradient(45deg, rgba(0, 0, 0, .4) 0 calc(.8px * var(--kc, 1)), transparent calc(.8px * var(--kc, 1)) calc(5px * var(--kc, 1))), repeating-linear-gradient(-45deg, rgba(0, 0, 0, .4) 0 calc(.8px * var(--kc, 1)), transparent calc(.8px * var(--kc, 1)) calc(5px * var(--kc, 1))), var(--ring);
   -webkit-mask-composite: source-in, source-over, source-over, xor;
-  mask: var(--face-hole), repeating-linear-gradient(45deg, rgba(0, 0, 0, .4) 0 .8px, transparent .8px 5px), repeating-linear-gradient(-45deg, rgba(0, 0, 0, .4) 0 .8px, transparent .8px 5px), var(--ring);
+  mask: var(--face-hole), repeating-linear-gradient(45deg, rgba(0, 0, 0, .4) 0 calc(.8px * var(--kc, 1)), transparent calc(.8px * var(--kc, 1)) calc(5px * var(--kc, 1))), repeating-linear-gradient(-45deg, rgba(0, 0, 0, .4) 0 calc(.8px * var(--kc, 1)), transparent calc(.8px * var(--kc, 1)) calc(5px * var(--kc, 1))), var(--ring);
   mask-composite: intersect, add, add, exclude; }
 
 /* ---------- 炫彩薄卡：整张彩虹棱镜光（参考揭晓时的棱镜星尘 / 逆闪异画），脸部留白 ---------- */
@@ -115,7 +115,7 @@
    位移用像素，最多 4px：每层都比画窗大 6px 一圈，怎么斜都不会露出边。 */
 .cs-depth { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none;
   clip-path: inset(0 round var(--rin, 0px)); -webkit-clip-path: inset(0 round var(--rin, 0px)); }
-.cs-l { position: absolute; inset: -6px; background: 50% 28% / cover no-repeat; -webkit-mask: 50% 28% / cover no-repeat; mask: 50% 28% / cover no-repeat; }
+.cs-l { position: absolute; inset: calc(-6px * var(--kc, 1)); background: 50% 28% / cover no-repeat; -webkit-mask: 50% 28% / cover no-repeat; mask: 50% 28% / cover no-repeat; }
 .cs-char { inset: 0; } /* 人物层和底下那张平面图逐像素对齐，只在它上面挪 ≤2px */
 .cs-bg { -webkit-mask: none; mask: none; }
 .cs-aura { -webkit-mask: none; mask: none; background: radial-gradient(42% 36% at var(--fcx) calc(var(--fcy) + 14%), rgba(255, 226, 160, .55), rgba(200, 140, 255, .18) 55%, transparent 75%); mix-blend-mode: screen; }
@@ -129,18 +129,18 @@
     radial-gradient(60% 18% at 50% 104%, rgba(255, 255, 255, .22), transparent 70%); }
 .d-5 .cs-fg { background-size: 9% 7%, 12% 9%, 7% 5%, 6% 5%, 8% 6%, 100% 100%; }
 /* 2.5D：背景慢、人物中、前景快（像素，≤4px） */
-.d-3 .cs-bg { transform: translate(calc(var(--nx) * -2px), calc(var(--ny) * 1.5px)); }
-.d-3 .cs-char { transform: translate(calc(var(--nx) * 1.5px), calc(var(--ny) * -1px)); }
-.d-3 .cs-fg { transform: translate(calc(var(--nx) * 3px), calc(var(--ny) * -2px)); }
+.d-3 .cs-bg { transform: translate(calc(var(--nx) * -2px * var(--kc, 1)), calc(var(--ny) * 1.5px * var(--kc, 1))); }
+.d-3 .cs-char { transform: translate(calc(var(--nx) * 1.5px * var(--kc, 1)), calc(var(--ny) * -1px * var(--kc, 1))); }
+.d-3 .cs-fg { transform: translate(calc(var(--nx) * 3px * var(--kc, 1)), calc(var(--ny) * -2px * var(--kc, 1))); }
 /* 3D：层更多、错位更大，但仍然不超过 4px，全部在画窗里 */
-.d-5 .cs-bg { transform: translate(calc(var(--nx) * -3px), calc(var(--ny) * 2.5px)); }
-.d-5 .cs-aura { transform: translate(calc(var(--nx) * -1px), calc(var(--ny) * .8px)); }
-.d-5 .cs-char { transform: translate(calc(var(--nx) * 2px), calc(var(--ny) * -1.5px)); }
-.d-5 .cs-fg { transform: translate(calc(var(--nx) * 4px), calc(var(--ny) * -3px)); }
+.d-5 .cs-bg { transform: translate(calc(var(--nx) * -3px * var(--kc, 1)), calc(var(--ny) * 2.5px * var(--kc, 1))); }
+.d-5 .cs-aura { transform: translate(calc(var(--nx) * -1px * var(--kc, 1)), calc(var(--ny) * .8px * var(--kc, 1))); }
+.d-5 .cs-char { transform: translate(calc(var(--nx) * 2px * var(--kc, 1)), calc(var(--ny) * -1.5px * var(--kc, 1))); }
+.d-5 .cs-fg { transform: translate(calc(var(--nx) * 4px * var(--kc, 1)), calc(var(--ny) * -3px * var(--kc, 1))); }
 
 /* ---------- 签名：最上层，一笔一笔写出来，倾斜时只在笔画里闪一道光 ---------- */
 .cs-sign { display: none; position: absolute; z-index: 9; right: 10%; bottom: var(--sg-b, 24%); width: 44%; aspect-ratio: 2.1; pointer-events: none;
-  transform: translate(calc(var(--nx) * 3px), calc(var(--ny) * -2px)) rotate(-7deg); }
+  transform: translate(calc(var(--nx) * 3px * var(--kc, 1)), calc(var(--ny) * -2px * var(--kc, 1))) rotate(-7deg); }
 .cs.sg .cs-sign { display: block; }
 .cs-sign svg { width: 100%; height: 100%; overflow: visible;
   filter: drop-shadow(0 1px 0 rgba(40, 22, 0, .75)) drop-shadow(0 0 3px rgba(255, 214, 140, .45)); }
@@ -249,10 +249,8 @@
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .55), inset 2px 2px 0 1px rgba(0, 0, 0, .38), inset -2px -2px 0 1px rgba(255, 255, 255, .22),
     inset 4px 4px 6px rgba(0, 0, 0, .25); }
 .cs.locked :is(.cs-holo, .cs-prism, .cs-dust, .cs-sign, .cs-depth) { display: none; }
-.hall-card.cs .cs-sign { bottom: calc(var(--bb, 0px) + 9%); width: 56%; }
-/* 大图里签名比轮盘里高一点、窄一点（给名字栏让位）。位置和宽度跟着飞行进度 --pv 从轮盘的值平滑过渡过来：
-   起飞第一帧和轮盘里那张完全重合，放大到位时才是大图的位置；退出时反过来，落回轮盘那一帧不会跳。拆解叠层里的签名层用同一条规则（拆开时 --pv = 1）。 */
-.ins-card.cs .cs-sign { bottom: calc(var(--bb, 0px) + 9% + 12% * var(--pv, 1)); width: calc(56% - 12% * var(--pv, 1)); }
+/* 签名：轮盘、大图、拆解叠层用同一个位置（按卡的百分比），大图只是整体等比放大，不另放 */
+.hall-card.cs .cs-sign, .ins-card.cs .cs-sign { bottom: calc(var(--bb, 0px) + 9%); width: 56%; }
 .ins-card.cs .cs-depth { opacity: var(--pv, 1); }
 .ins-card.cs .ins-plate { z-index: 3; }
 .ins-card .ins-gl { z-index: 8; }
