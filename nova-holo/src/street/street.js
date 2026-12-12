@@ -176,7 +176,6 @@ function interiorMaterial(atlas) {
       uAtlas: { value: atlas },
       uGrid: { value: new THREE.Vector2(ATLAS_COLS, ATLAS_ROWS) },
       uDepth: { value: INTERIOR.depth },
-      uBack: { value: INTERIOR.backWall },
       uInset: { value: 1.5 / INTERIOR.tile },
       uBright: { value: INTERIOR.brightness },
       uRefl: { value: INTERIOR.reflection },
@@ -185,29 +184,32 @@ function interiorMaterial(atlas) {
       attribute vec2 aSize;
       attribute float aTile;
       attribute float aFlip;
+      attribute vec2 aBack;
       varying vec3 vPos;
       varying vec3 vDir;
       varying vec2 vUv;
       varying vec2 vSize;
       varying float vTile;
       varying float vFlip;
+      varying vec2 vBack;
       void main() {
         vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
         vPos = vec3(position.xy * aSize, 0.0);   // 窗户中心为原点，单位米
         vDir = wp.xyz - cameraPosition;          // 窗户都朝 +z、不旋转：世界方向即房间方向
-        vUv = uv; vSize = aSize; vTile = aTile; vFlip = aFlip;
+        vUv = uv; vSize = aSize; vTile = aTile; vFlip = aFlip; vBack = aBack;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D uAtlas;
       uniform vec2 uGrid;
-      uniform float uDepth, uBack, uInset, uBright, uRefl;
+      uniform float uDepth, uInset, uBright, uRefl;
       varying vec3 vPos;
       varying vec3 vDir;
       varying vec2 vUv;
       varying vec2 vSize;
       varying float vTile;
       varying float vFlip;
+      varying vec2 vBack;   // 这张房间图的后墙占比（宽、高）
       void main() {
         // 视线与假想房间（宽高 = 窗户，进深 uDepth）的后墙 / 地板 / 天花板 / 左右墙求交
         vec3 d = normalize(vDir);
@@ -218,10 +220,10 @@ function interiorMaterial(atlas) {
         float ty = (sign(d.y) * hs.y - vPos.y) / d.y;
         float tz = uDepth / max(-d.z, 1e-4);
         vec3 p = vPos + d * min(tz, min(tx, ty));
-        // 交点映射到一点透视房间图：深度 0 时占满整图，深度 uDepth 时缩到后墙比例 uBack
+        // 交点映射到一点透视房间图：深度 0 时占满整图，深度 uDepth 时缩到后墙比例 vBack（宽、高分开）
         float depth = clamp(-p.z, 0.0, uDepth);
-        float z0 = uBack * uDepth / (1.0 - uBack);
-        float s = z0 / (z0 + depth);
+        vec2 z0 = vBack * uDepth / (1.0 - vBack);
+        vec2 s = z0 / (z0 + depth);
         vec2 uv = 0.5 + p.xy / vSize * s;
         if (vFlip > 0.5) uv.x = 1.0 - uv.x;
         uv = clamp(uv, uInset, 1.0 - uInset);
@@ -428,6 +430,8 @@ async function main() {
   const wgeo = new THREE.PlaneGeometry(1, 1);
   wgeo.setAttribute('aSize', new THREE.InstancedBufferAttribute(new Float32Array(windows.flatMap((w) => [w.w, w.h])), 2));
   wgeo.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(windows.map((w) => w.tile)), 1));
+  const backOf = (t) => { const o = (INTERIOR.roomBackWall || {})[t + 1]; return [o?.w ?? INTERIOR.backWall, o?.h ?? INTERIOR.backWall]; };
+  wgeo.setAttribute('aBack', new THREE.InstancedBufferAttribute(new Float32Array(windows.flatMap((w) => backOf(w.tile))), 2));
   wgeo.setAttribute('aFlip', new THREE.InstancedBufferAttribute(new Float32Array(windows.map((w) => (w.flip ? 1 : 0))), 1));
   const winMesh = new THREE.InstancedMesh(wgeo, interiorMaterial(atlas), windows.length);
   windows.forEach((w, i) => winMesh.setMatrixAt(i, m4.compose(v.set(w.x, w.y, 0.015), q.identity(), s.set(w.w, w.h, 1))));

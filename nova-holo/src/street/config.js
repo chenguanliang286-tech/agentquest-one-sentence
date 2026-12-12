@@ -77,7 +77,9 @@ export const INTERIOR = {
   rooms: ['room_1.png', 'room_2.png', 'room_3.png', 'room_4.png',
           'room_5.png', 'room_6.png', 'room_7.png', 'room_8.png'],
   depth: 3,          // 房间进深（米）
-  backWall: 0.52,    // 后墙在房间图里占图宽 / 图高的比例
+  backWall: 0.52,    // 默认：后墙在房间图里占图宽 / 图高的比例（宽高相同）
+  // 按房间图单独设后墙比例（宽、高分开），键是房间图序号（1~8）；没写的用 backWall
+  roomBackWall: { 1: { w: 0.53, h: 0.49 } },
   seed: 20261212,    // 随机分配房间图的种子：固定不变 → 刷新后分配不变
   tile: 512,         // 房间图在共用纹理里的边长（像素）
   brightness: 1.12,  // 暖光内透：整体提亮
