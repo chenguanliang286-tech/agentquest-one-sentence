@@ -27,6 +27,8 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const SLAB_BW = 0.05; // 外框宽度 = 卡宽 × 5%（底边 × 1.7）
 const CARD_T = 0.012; // 检视时卡的厚度 = 卡宽 × 1.2%：真实但很薄
 const CARD_AR = 1.5; // 高 / 宽 = 3 / 2
+// 卡的外形以卡背原图最外圈的金线为准：圆角半径约为卡宽的 1.9%（四个角接近直角）。轮盘、大图、拆解叠层、卡厚侧边都用它
+const CARD_RK = 11 / 577;
 // 卡画：有整幅插画（cardArt）就用插画，否则用角色立绘
 const artOf = (def) => def.cardArt || def.character?.image || 'assets/characters/mascot.png';
 const BACK_IMG = 'assets/cards/back.webp';
@@ -190,7 +192,9 @@ function drawTextEl(g, el, face) {
   g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
   g.textBaseline = 'middle';
   g.textAlign = 'left';
-  g.fillText(el.textContent.trim(), b.x, b.y + b.h / 2);
+  // 角标有内边距：字从内容区开始画
+  const pl = parseFloat(cs.paddingLeft) || 0;
+  g.fillText(el.textContent.trim(), b.x + pl, b.y + b.h / 2);
 }
 
 // 每级特效不在这里另写：直接读 card-style.js 的 TIERS（和轮盘、抽卡用的是同一份）。
@@ -302,6 +306,10 @@ function foilBuildMap(card, def, locked) {
     }
     g.globalCompositeOperation = 'source-over';
     // 名字栏：底色清掉再上菱形纹
+    // 烫金角标：字形按金属算（和金属拉丝同一套反光），转到对光时字面闪一下
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = ch(0, 1, 0);
+    for (const el of front.querySelectorAll('.hc-rarity, .hc-count')) drawTextEl(g, el, front);
     const pl = front.querySelector('.ins-plate');
     if (pl && pl.getClientRects().length && lk.plate) { const b = offIn(pl, front); g.globalCompositeOperation = 'lighter'; g.fillStyle = ch(lk.plate, 0, 0); g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 10); g.fill(); }
   }
@@ -317,7 +325,7 @@ function foilBuildMap(card, def, locked) {
   const pl = front.querySelector('.ins-plate');
   if (pl && pl.getClientRects().length) { const b = offIn(pl, front); eg.globalAlpha = 0.45; eg.filter = 'blur(1px)'; eg.beginPath(); eg.roundRect(b.x, b.y, b.w, b.h, 10); eg.fill(); }
   eg.globalAlpha = 1; eg.filter = 'blur(0.5px)';
-  for (const el of front.querySelectorAll('.ins-plate strong, .sl-cap b')) drawTextEl(eg, el, front);
+  for (const el of front.querySelectorAll('.ins-plate strong, .sl-cap b, .hc-rarity, .hc-count')) drawTextEl(eg, el, front);
   texUpload(foil.glx.tex.embF, slopeOf(ec, 1), 1);
   foil.key = key;
   foil.t0 = performance.now(); // 镭射和压凸在 0.35 秒里淡入
@@ -393,6 +401,8 @@ function backCanvas(card) {
   card.querySelector('.ins-back').append(foil.back);
 }
 // 金线从卡背图里自动找出来（偏黄、够亮的像素），同一尺寸只算一次
+// 卡背图的可见范围（按原图比例）：从最外圈金线的外沿裁起，金线外面的深色边距不要
+const BACK_CROP = { x: 12 / 600, y: 10 / 900, w: 577 / 600, h: 872 / 900 };
 function backBuildMap(card) {
   if (!foil.glx) return;
   const back = card.querySelector('.ins-back');
@@ -407,7 +417,9 @@ function backBuildMap(card) {
     const w = Math.round(W), h = Math.round(H);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
+    // 和 CSS 里卡背图的裁切一致（最外圈金线正好落在卡边上），光泽才对得上
+    const C = BACK_CROP;
+    g.drawImage(img, C.x * img.naturalWidth, C.y * img.naturalHeight, C.w * img.naturalWidth, C.h * img.naturalHeight, 0, 0, w, h);
     const d = g.getImageData(0, 0, w, h).data;
     const map = new Uint8Array(w * h * 4);
     const mask = g.createImageData(w, h);
@@ -515,7 +527,7 @@ function arcLayout(d, vel) {
     border: 216 * s * SLAB_BW,
     rot: deg * (1 - 0.86 * f) - vel * 3.6,
     op: (0.86 + 0.14 * f) * (1 - smoothstep(2.9, 3.85, Math.abs(d))),
-    radius: 24,
+    radius: 216 * s * CARD_RK,
     bright: lerp(0.86, 1, f),
     f,
   };
@@ -533,7 +545,7 @@ function spotLayout(d) {
     h: lerp(204, 320, f) * CARD_AR,
     rot: 0,
     op: a > 2.75 ? 0 : 1 - smoothstep(1.9, 2.65, a),
-    radius: lerp(24, 32, f),
+    radius: lerp(204, 320, f) * CARD_RK,
     border: lerp(204, 320, f) * SLAB_BW,
     bright: lerp(0.52, 1.02, f),
     f,
@@ -632,7 +644,7 @@ function build() {
     el.innerHTML = `
       <span class="hc-art"><img src="${esc(artOf(def))}" alt="" draggable="false"></span>
       <span class="hc-sheen"></span>${slabParts(def)}${surfaceHtml(def)}${def.rarity === 'common' ? '' : signHtml(def)}
-      <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
+      <span class="hc-rarity" title="${RARITY_CN[def.rarity]}">${RCODE[def.rarity]}</span>
       <span class="hc-count"></span>`;
     world.append(el);
     return { el, def, bwk: bodyDims(def).bw / SLAB_BW, sheen: el.querySelector('.hc-sheen'), count: el.querySelector('.hc-count'), art: el.querySelector('.hc-art') };
@@ -833,7 +845,7 @@ function faceFront(def, total) {
     </span>${locked ? '' : popHtml(def)}${surfaceHtml(def)}${locked ? '' : signHtml(def)}
     <span class="hc-sheen"></span>${slabParts(def)}
     <span class="ins-foil"></span><span class="ins-glare"></span>
-    <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
+    <span class="hc-rarity" title="${RARITY_CN[def.rarity]}">${RCODE[def.rarity]}</span>
     ${total ? `<span class="hc-count">×${total}</span>` : ''}
     <span class="ins-plate">${plateGlass(def, locked)}
       <strong class="foil-text">${locked ? '？？？' : esc(def.name)}</strong>
@@ -881,7 +893,7 @@ function layersHtml(def, total, signed = false) {
     'seal',
     '卡封',
     `<span class="ly-film"></span><span class="ins-glare"></span><span class="sl-bezel"></span><span class="ly-bevel"></span>${slabParts(def)}
-     <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
+     <span class="hc-rarity" title="${RARITY_CN[def.rarity]}">${RCODE[def.rarity]}</span>
      ${total ? `<span class="hc-count">×${total}</span>` : ''}
      <span class="ins-plate">${plateGlass(def, locked)}<strong class="foil-text">${locked ? '？？？' : esc(def.name)}</strong><small>${locked ? '尚未收录' : esc(def.trait)}</small></span>`,
   ]);

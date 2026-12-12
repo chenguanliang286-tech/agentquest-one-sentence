@@ -237,7 +237,8 @@
 .hall-card.cs.b-metal, .ins-card.cs.b-metal { --rin: var(--rad, 24px); }
 .hall-card.cs.b-thick, .ins-card.cs.b-thick { --edge: #77746e; }
 .hall-card.cs.b-thick.t-ultra, .ins-card.cs.b-thick.t-ultra { --edge: #9a7432; }
-.hall-card.cs.b-thick.t-secret, .ins-card.cs.b-thick.t-secret { --edge: #2a2622; }
+/* 秘藏的卡厚侧边和正反两面最外圈的金线同色：翻转、倾斜时金边外面不会再露出一圈黑 */
+.hall-card.cs.b-thick.t-secret, .ins-card.cs.b-thick.t-secret { --edge: #9a7432; }
 /* 厚框金属卡：画窗内沿是一道实心斜面（亮边在左上、暗边在右下），比薄卡宽得多 */
 /* 画窗：overflow:hidden + 同样圆角的 clip-path 双保险（iPhone 上 3D 变换里只靠 overflow 有时裁不住） */
 .ins-card.cs .ins-art { clip-path: inset(0 round var(--rin)); -webkit-clip-path: inset(0 round var(--rin)); }
@@ -276,3 +277,22 @@
 .hall-card.cs:not(.near) :is(.cs-tex, .cs-micro), .hall-card.cs.b-thick:not(.near) .hc-art::after,
 .hall-moving .hall-card.near :is(.cs-tex, .cs-micro), .hall-moving .hall-card.cs.b-thick .hc-art::after { display: none; }
 .hall-moving .hall-card.near .cs-prism { -webkit-mask: none; mask: none; mix-blend-mode: overlay; opacity: .3; transition: none; }
+
+/* ---------- 稀有度角标：烫金字母（C / R / HR / UR / SP，和底栏编号同一套代号），直接印在卡面上，不再是叠在上面的深色胶囊 ----------
+   字面是金箔：底下一层金色渐变，上面一道窄而亮的反光，随卡片倾斜（--nx / --ny）扫过字面，转到对光时闪一下；
+   压凸的明暗（上亮下暗）和一圈很淡的压痕阴影让字像压进卡里。大图里 WebGL 的灯光也会照到这些字（见 nova-hall.js foilBuildMap）。
+   像素量都乘 --kc（大图里 = 放大倍数），轮盘和大图里是同一个样子 */
+:is(.hall-card, .ins-card).cs :is(.hc-rarity, .hc-count) {
+  --fk: var(--kc, 1);
+  background:
+    linear-gradient(112deg, transparent 42%, rgba(255, 250, 228, .0) 44%, rgba(255, 252, 238, .95) 50%, rgba(255, 250, 228, 0) 56%, transparent 58%)
+      calc(50% - var(--nx, 0) * 80% + var(--ny, 0) * 20%) 50% / 320% 100% no-repeat,
+    linear-gradient(172deg, #fff3c8 0%, #e9c672 26%, #b8873a 50%, #f4dc98 68%, #a57a2e 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;
+  font: 500 calc(15px * var(--fk))/1 Outfit, var(--font-ui); letter-spacing: .18em;
+  padding: calc(4px * var(--fk)) calc(6px * var(--fk));
+  filter: drop-shadow(0 calc(1px * var(--fk)) 0 rgba(40, 24, 0, .7)) drop-shadow(0 calc(-.6px * var(--fk)) 0 rgba(255, 246, 214, .45)) drop-shadow(0 0 calc(2.5px * var(--fk)) rgba(0, 0, 0, .5));
+}
+/* 数量角标（×N）不印在卡面上：拥有数量在卡背和轮盘下方的说明里 */
+:is(.hall-card, .ins-card) .hc-count { display: none; }

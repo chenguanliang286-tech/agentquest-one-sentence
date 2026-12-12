@@ -1158,7 +1158,9 @@ html[data-studio-light='day'] .hall-card {
   content: ''; position: absolute; inset: 0; z-index: 6; border-radius: inherit; pointer-events: none;
   background: url(../assets/cards/paper.webp) 0 0 / 160px 160px; mix-blend-mode: soft-light; opacity: .32; }
 /* 卡背：统一卡背图铺满，信息用烫金小字印在下方空白处 */
-.ins-back-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+/* 卡背：最外圈的金线就是卡的最外边。从金线外沿裁起（金线外面的深色边距不要），卡的圆角和这条金线的圆角一样（见 nova-hall.js 的 CARD_RK），
+   四条边、四个角一样粗。裁切范围和 nova-hall.js 的 BACK_CROP 一致 */
+.ins-back-img { position: absolute; left: -2.0797%; top: -1.1468%; width: 103.986%; height: 103.211%; object-fit: fill; pointer-events: none; }
 .f-card .ins-back { background: #141634; }
 .f-card .ins-back .ins-sheet {
   left: 15%; right: 15%; top: 65%; bottom: 12%; padding: 0; border-radius: 0; background: none; box-shadow: none;
