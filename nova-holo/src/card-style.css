@@ -252,6 +252,9 @@
 /* 有 WebGL 时：CSS 光层随飞行进度淡出，WebGL 淡入（起飞那一刻和列表里那张一模一样） */
 .ins-card.cs.gl-on .ins-front :is(.cs-brush, .cs-holo, .cs-prism, .cs-glint, .cs-dust) { opacity: calc((1 - var(--pv, 1)) * .8); }
 .ins-card.cs.exploding :is(.cs-depth, .cs-sign) { display: none; }
+/* 外框扫光、微缩字、签名跟着卡面光泽一起淡出 / 淡入（拆开前收、合好后放），不在交接那一帧突然出现或消失 */
+.ins-card.cs .ins-front :is(.cs-tex, .cs-sign) { opacity: var(--fin, 1); }
+.ins-card.cs .ins-front .cs-micro { opacity: calc(.13 * var(--fin, 1)); }
 .ins-card.cs :is(.hc-rarity, .hc-count, .ins-pill) { z-index: 3; }
 /* 展馆列表轻量版：竖拉丝直接印在外框的金属底色里（外框本来就只露出画窗外的一圈，不用再叠一层加遮罩）；
    中间那张才有会动的锐利高光和光栅，两边的卡只留材质、拉丝和一层静止的彩光 */
