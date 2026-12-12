@@ -48,20 +48,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fog); 
 .tw-sway > img { transform-origin: 52% 96%; animation: tw-sway var(--dur, 6s) ease-in-out var(--delay, 0s) infinite alternate; }
 @keyframes tw-sway { from { transform: skewX(-0.9deg) rotate(-0.25deg); } to { transform: skewX(0.9deg) rotate(0.25deg); } }
 
-/* 路灯光晕 */
+/* 路灯光晕：小而亮的暖芯 + 大而淡的外晕；每盏灯节奏不同 */
 .tw-glow { position: absolute; border-radius: 50%; pointer-events: none; mix-blend-mode: screen;
-  background: radial-gradient(closest-side, rgba(255, 226, 170, 0.75), rgba(255, 196, 120, 0.28) 38%, rgba(255, 180, 110, 0.08) 68%, transparent 100%);
+  background: radial-gradient(closest-side, rgba(255, 236, 196, 0.8), rgba(255, 206, 138, 0.42) 18%, rgba(255, 184, 112, 0.16) 44%, rgba(255, 170, 100, 0.05) 72%, transparent 100%);
   animation: tw-glow var(--dur, 5s) ease-in-out var(--delay, 0s) infinite alternate; }
-@keyframes tw-glow { from { opacity: 0.72; transform: scale(0.96); } to { opacity: 1; transform: scale(1.04); } }
+@keyframes tw-glow { from { opacity: 0.74; transform: scale(0.97); } to { opacity: 1; transform: scale(1.03); } }
+/* 售货机：冷白 */
+.tw-glow.tw-cold { background: radial-gradient(closest-side, rgba(226, 242, 255, 0.55), rgba(196, 224, 255, 0.22) 40%, transparent 100%); }
+/* 招牌：很慢、很轻的明暗 */
+.tw-sign { animation: tw-sign var(--dur, 11s) ease-in-out var(--delay, 0s) infinite alternate; }
+@keyframes tw-sign { from { opacity: 0.9; } to { opacity: 1; } }
 
 /* 自行车：缩小后细辐条会闪，换低清版并稍微柔化 */
 .tw-world.far .tw-bikes > img { filter: blur(0.6px); }
 
-/* 整个场景统一的蓝调时刻滤镜（淡淡的冷蓝灰） */
+/* 整个场景统一的蓝调时刻：一层很淡的蓝紫（上冷下略紫），四周很淡的暗角 */
 .tw-grade { position: absolute; inset: 0; pointer-events: none;
   background:
-    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(14, 18, 40, 0.32) 100%),
-    linear-gradient(rgba(84, 102, 150, 0.13), rgba(70, 86, 132, 0.15)); }
+    radial-gradient(125% 95% at 50% 45%, transparent 58%, rgba(16, 14, 44, 0.26) 88%, rgba(12, 10, 36, 0.4) 100%),
+    linear-gradient(rgba(74, 90, 152, 0.12), rgba(78, 70, 140, 0.13)); }
 
 /* 顶栏 */
 .tw-top { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px;
@@ -101,5 +106,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fog); 
   color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
-  .tw-lit, .tw-sway > img, .tw-glow { animation: none; }
+  .tw-lit, .tw-sway > img, .tw-glow, .tw-sign { animation: none; }
 }

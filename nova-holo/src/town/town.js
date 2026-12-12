@@ -116,6 +116,7 @@ async function boot() {
 // 地面（一张预渲染的画布，坐标系 = 世界单位 × R）
 // =====================================================================
 const GX0 = -N * HX, GW = N * TW, GH = N * TH; // 世界里地面的外接矩形
+const FOG_SKIRT = [40, 290];                     // 雾裙从这个世界 y 开始变浓，到这里完全是雾
 function drawGround(props) {
   const dpr = window.devicePixelRatio || 1;
   const R = dpr >= 2 ? 1.5 : 1.2;
@@ -150,23 +151,37 @@ function drawGround(props) {
     g.strokeStyle = color; g.lineWidth = w; g.stroke();
     g.restore();
   };
+  let seed = 20241;
+  const sr = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // 每块砖亮度略有差异：给每个小格子叠一层很淡的亮 / 暗
+  const cellVary = (pathFn, step, amt) => {
+    g.save(); pathFn(); g.clip();
+    for (let a = 0; a < N; a += step) for (let b = 0; b < N; b += step) {
+      const v = sr() - 0.5;
+      g.fillStyle = v > 0 ? `rgba(255,244,228,${(v * amt).toFixed(3)})` : `rgba(26,20,30,${(-v * amt * 1.3).toFixed(3)})`;
+      g.fillRect(a, b, step, step);
+    }
+    g.restore();
+  };
   grid();
 
   // 1) 街区内部的铺地（大块石板，稍深）
   const block = () => tilePath((i, j) => !isRoad(i, j) && !isWalk(i, j) && !isPlaza(i, j));
   paint(block, stone, 'rgb(150,144,138)');
-  lines(block, 1, 'rgba(30,26,24,.22)', 0.016);
+  cellVary(block, 1, 0.12);
+  lines(block, 1, 'rgba(30,26,24,.26)', 0.016);
 
   // 2) 人行道：石材调暗、偏暖，方砖缝
   const walk = () => tilePath(isWalk);
   paint(walk, stone, 'rgb(178,163,146)');
-  lines(walk, 0.5, 'rgba(36,30,26,.30)', 0.014);
+  cellVary(walk, 0.5, 0.16);
+  lines(walk, 0.5, 'rgba(22,17,16,.40)', 0.016);            // 砖缝里的深色（积了点灰）
   lines(walk, 0.5, 'rgba(255,240,220,.07)', 0.01, 0.02, 0.02);
 
   // 3) 小广场：暖米色带淡粉，人字纹
   const plaza = () => tilePath(isPlaza);
   paint(plaza, stone, 'rgb(236,212,198)', 'rgba(255,196,186,.10)');
-  herringbone(g, plaza);
+  herringbone(g, plaza, sr);
 
   // 4) 车道：沥青
   const road = () => tilePath(isRoad);
@@ -175,11 +190,33 @@ function drawGround(props) {
   g.save(); road(); g.clip();
   g.fillStyle = 'rgba(255,255,255,.025)';
   for (const c of [7.3, 7.7, 8.3, 8.7]) { g.fillRect(0, c - 0.08, N, 0.16); g.fillRect(c - 0.08, 0, 0.16, N); }
+  // 修补痕迹：深浅不一的补丁块，边缘略不规则，外面一圈细的接缝
+  for (let k = 0; k < 26; k++) {
+    const along = sr() * N, lane = 7 + 0.15 + sr() * 1.5, horiz = sr() < 0.5;
+    const L = 0.25 + sr() * 0.9, Wd = 0.18 + sr() * 0.45;
+    const q = [[0, 0], [L, 0], [L, Wd], [0, Wd]].map(([u, v]) => [u + (sr() - 0.5) * 0.06, v + (sr() - 0.5) * 0.06]);
+    const pts = q.map(([u, v]) => horiz ? [along + u, lane + v - Wd / 2] : [lane + v - Wd / 2, along + u]);
+    g.beginPath(); pts.forEach(([x, y], n) => n ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+    const dark = sr() < 0.65;
+    g.fillStyle = dark ? `rgba(14,16,26,${0.18 + sr() * 0.16})` : `rgba(150,158,176,${0.05 + sr() * 0.06})`;
+    g.fill();
+    g.strokeStyle = 'rgba(10,12,18,.35)'; g.lineWidth = 0.012; g.stroke();
+  }
+  // 湿润感：大片很淡的冷色反光斑
+  for (let k = 0; k < 40; k++) {
+    const horiz = sr() < 0.5, along = sr() * N, lane = 7.1 + sr() * 1.8;
+    const [ci, cj] = horiz ? [along, lane] : [lane, along];
+    const rg = g.createRadialGradient(ci, cj, 0, ci, cj, 0.3 + sr() * 0.5);
+    rg.addColorStop(0, `rgba(150,170,214,${(0.04 + sr() * 0.05).toFixed(3)})`); rg.addColorStop(1, 'rgba(150,170,214,0)');
+    g.fillStyle = rg; g.fillRect(ci - 1, cj - 1, 2, 2);
+  }
   g.restore();
 
   // 5) 车道线、斑马线
   const paintW = 'rgba(232,236,240,.86)';
   g.fillStyle = paintW;
+  const marks = [];
+  { const fr = g.fillRect.bind(g); g.fillRect = (x, y, w, h) => { marks.push([x, y, w, h]); fr(x, y, w, h); }; }
   const outside = (a) => a < 5.95 || a > 10.05;
   for (let a = 0; a < N; a += 0.62) {           // 中间虚线
     if (outside(a) && outside(a + 0.34)) { g.fillRect(a, 7.975, 0.34, 0.05); g.fillRect(7.975, a, 0.05, 0.34); }
@@ -194,6 +231,19 @@ function drawGround(props) {
   for (const [a, w] of [[5.9, 0.05], [10.05, 0.05]]) { // 停止线（只画进入路口的那半边）
     g.fillRect(a, 7.12, w, 0.86); g.fillRect(8.02, a, 0.86, w);
   }
+  delete g.fillRect;
+  // 车道线磨损：只在线上撒沥青色的细点和细长的擦痕，线不再是完美的纯色
+  g.save(); g.beginPath(); for (const [x, y, w, h] of marks) g.rect(x, y, w, h); g.clip();
+  for (const [x, y, w, h] of marks) {
+    const n = Math.ceil(w * h * 300);
+    for (let k = 0; k < n; k++) {
+      const a = 0.3 + sr() * 0.45, sz = 0.005 + sr() * 0.014;
+      g.fillStyle = `rgba(52,58,74,${a.toFixed(2)})`;
+      g.fillRect(x + sr() * w, y + sr() * h, sz * (w > h ? 2.2 : 1), sz * (h > w ? 2.2 : 1));
+    }
+    if (sr() < 0.4) { g.fillStyle = 'rgba(52,58,74,.16)'; g.fillRect(x + sr() * w * 0.6, y, w * (0.15 + sr() * 0.25), h); }   // 车轮压过的一段颜色发灰
+  }
+  g.restore();
 
   // 6) 路缘石：顶面一条浅色石条；朝向镜头的那一侧画出立面
   const curb = (fixed, v, a0, a1, side) => {
@@ -206,9 +256,12 @@ function drawGround(props) {
       world(); g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.lineTo(B.x, B.y + 4); g.lineTo(A.x, A.y + 4); g.closePath();
       g.fillStyle = 'rgb(112,112,118)'; g.fill();
       g.beginPath(); g.moveTo(A.x, A.y + 4); g.lineTo(B.x, B.y + 4); g.strokeStyle = 'rgba(10,12,20,.35)'; g.lineWidth = 2; g.stroke();
+      g.beginPath(); g.moveTo(A.x, A.y + 0.4); g.lineTo(B.x, B.y + 0.4); g.strokeStyle = 'rgba(255,250,240,.62)'; g.lineWidth = 0.8; g.stroke();   // 棱上的细高光
     } else {        // 背向镜头：路面上只留一道很细的阴影
       grid(); g.fillStyle = 'rgba(10,12,20,.28)';
       if (fixed === 'j') g.fillRect(a0, v - 0.11, a1 - a0, 0.035); else g.fillRect(v - 0.11, a0, 0.035, a1 - a0);
+      g.fillStyle = 'rgba(255,250,240,.5)';                                                                 // 路缘石外棱的细高光
+      if (fixed === 'j') g.fillRect(a0, v, a1 - a0, 0.009); else g.fillRect(v, a0, 0.009, a1 - a0);
     }
   };
   for (const [a0, a1] of [[0, 7], [9, N]]) {
@@ -219,13 +272,7 @@ function drawGround(props) {
 
   // 7) 地块：已解锁的画地基和接地阴影；未解锁的画成空地 + 淡淡的「可解锁」
   for (const lot of LOTS) {
-    if (lot.b) {
-      g.save();
-      g.shadowColor = 'rgba(8,10,24,.55)'; g.shadowBlur = 22 * R; g.shadowOffsetX = 6 * R; g.shadowOffsetY = 6 * R;
-      g.fillStyle = 'rgba(20,22,34,.55)';
-      g.fillRect(lot.i + 0.1, lot.j + 0.1, 1.8, 1.8);
-      g.restore();
-    } else {
+    if (!lot.b) {
       const path = () => { g.beginPath(); g.rect(lot.i + 0.08, lot.j + 0.08, 1.84, 1.84); };
       paint(path, asphalt, 'rgb(190,176,160)', 'rgba(70,60,52,.25)');
       g.save();
@@ -242,30 +289,31 @@ function drawGround(props) {
     }
   }
 
-  // 8) 路灯在地上投的暖光
+  // 8) 楼和道具的投影 + 接触阴影；9) 地面灯光（路灯、橱窗、售货机）——都预先画进这张地面画布，运行时零开销
+  // 蓝调时刻：整张地面先压一层蓝紫（暗部偏冷），之后的灯光是暖的，冷暖对比拉开
+  grid(); g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(216,212,240)'; g.fillRect(0, 0, N, N); g.restore();
   world();
-  g.save(); g.globalCompositeOperation = 'lighter';
-  for (const p of props) if (p.kind === 'lamp') {
-    const c = P(p.i, p.j);
-    const x = c.x + 18, y = c.y + 4;
-    g.save(); g.translate(x, y); g.scale(1, 0.5);
-    const rg = g.createRadialGradient(0, 0, 0, 0, 0, 78);
-    rg.addColorStop(0, 'rgba(255,196,130,.20)'); rg.addColorStop(0.5, 'rgba(255,180,110,.07)'); rg.addColorStop(1, 'rgba(255,170,100,0)');
-    g.fillStyle = rg; g.fillRect(-80, -80, 160, 160);
-    g.restore();
-  }
-  g.restore();
+  drawShadows(g, R, props);
+  drawGroundLights(g, R, props);
 
-  // 9) 地图边缘渐隐成透明：后面是雾带和背景楼（远处两条边），前面是雾色底。
+  // 10) 地图边缘渐隐成透明：后面是雾带和背景楼（远处两条边），前面是雾色底。
   //    不再用雾色盖边——那样菱形最上面的角会以「一块颜色」凸出来
   grid();
   g.save(); g.globalCompositeOperation = 'destination-out';
   const fade = (x0, y0, x1, y1) => {
     const lg = g.createLinearGradient(x0, y0, x1, y1);
     lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(0.5, 'rgba(0,0,0,.6)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = lg; g.fillRect(0, 0, N, N);
+    g.fillStyle = lg; g.fillRect(-1, -1, N + 2, N + 2);   // 比菱形大一圈：菱形边上抗锯齿的半透明像素也要擦掉，否则会留一道细亮线
   };
-  fade(0, 0, 2.2, 0); fade(0, 0, 0, 2.2); fade(N, 0, N - 3.2, 0); fade(0, N, 0, N - 3.2);
+  fade(0, 0, 1.2, 0); fade(0, 0, 0, 1.2); fade(N, 0, N - 3.2, 0); fade(0, N, 0, N - 3.2);
+  g.restore();
+  // 11) 雾裙：地面画布里所有透明的地方（地图外、渐隐的边）从世界 y=FOG_SKIRT[0] 往下渐渐填满雾色。
+  //     拖到左右两边时，0.3 / 0.6 倍速的远景会滑到地图后面更低的位置，没有这层就会从地图边外「漏」出来，楼像浮在天上
+  world();
+  g.save(); g.globalCompositeOperation = 'destination-over';
+  const sk = g.createLinearGradient(0, FOG_SKIRT[0], 0, FOG_SKIRT[1]);
+  sk.addColorStop(0, `rgba(${META.skyline.fog},0)`); sk.addColorStop(0.55, `rgba(${META.skyline.fog},.7)`); sk.addColorStop(1, `rgb(${META.skyline.fog})`);
+  g.fillStyle = sk; g.fillRect(GX0, 0, GW, GH);
   g.restore();
 
   $world.appendChild(cv);
@@ -309,6 +357,170 @@ function drawBackCity() {
   BG.cv = cv; BG.x0 = X0; BG.y0 = Y0; BG.y1 = Y1;
 }
 
+// =====================================================================
+// 投影和接触阴影（光从左边来，影子落向右后方）。全部画进地面画布，只画一次
+// =====================================================================
+const SHADOW_DIR = [0.3, -1];        // 网格里的方向：-j 是屏幕右上（后方），再带一点 +i（往右）
+const SHADOW_K = 0.45 / 64;          // 每 1 世界像素的高度，影子在网格里伸出多长
+const SHADOW_COL = '34,26,78';       // 深蓝紫，不是纯黑
+// 用 shadowBlur 画柔边：图形本身画到画布外，只让它的模糊影子落回来
+function soft(g, R, path, rgba, blur, op = 'multiply') {
+  const OFF = 5000;
+  g.save();
+  g.globalCompositeOperation = op;
+  g.shadowColor = rgba; g.shadowBlur = blur * R; g.shadowOffsetX = OFF * R; g.shadowOffsetY = 0;
+  g.translate(-OFF, 0);
+  path(); g.fillStyle = '#000'; g.fill();
+  g.restore();
+}
+function hull(pts) {   // 单调链凸包
+  pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let k = pts.length - 1; k >= 0; k--) { const p = pts[k]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+const gridPath = (g, pts) => () => { g.beginPath(); pts.forEach(([i, j], k) => { const q = P(i, j); k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath(); };
+const gridEllipse = (g, ci, cj, ri, rj, n = 28) => {
+  const pts = []; for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; pts.push([ci + Math.cos(a) * ri, cj + Math.sin(a) * rj]); }
+  return pts;
+};
+// 一个竖直的柱体（底面 base，高 h 世界像素）的投影：底面和「底面沿光线方向平移」的凸包
+function prismShadow(g, R, base, h, { a1 = 0.42, a2 = 0.26, b1 = 16, b2 = 6 } = {}) {
+  const L = h * SHADOW_K, d = [SHADOW_DIR[0] * L, SHADOW_DIR[1] * L], dh = [d[0] * 0.45, d[1] * 0.45];
+  const far = hull(base.concat(base.map(([i, j]) => [i + d[0], j + d[1]])));
+  const near = hull(base.concat(base.map(([i, j]) => [i + dh[0], j + dh[1]])));
+  soft(g, R, gridPath(g, far), `rgba(${SHADOW_COL},${a1})`, b1);     // 远处更淡、更虚（半影）
+  soft(g, R, gridPath(g, near), `rgba(${SHADOW_COL},${a2})`, b2);    // 靠近底部更实
+}
+function contact(g, R, base, a = 0.72, blur = 3) {   // 接触阴影：贴着底边很窄的一圈深色
+  soft(g, R, gridPath(g, base), `rgba(14,10,36,${a})`, blur);
+}
+const rect = (i0, j0, i1, j1) => [[i0, j0], [i1, j0], [i1, j1], [i0, j1]];
+
+function bldGeom(lot) {
+  const m = META[lot.b], K = 0.92;
+  const W = (2 * TW * K) / (m.fx1 - m.fx0), H = W * m.h / m.w;
+  const c = P(lot.i + 1, lot.j + 1), bx = c.x, by = c.y + TH * K;
+  return { m, K, W, H, bx, by, left: bx - m.ax * W, top: by - m.ay * H, wallH: H - 2 * TH * K,
+    i0: lot.i + 1 - K, i1: lot.i + 1 + K, j0: lot.j + 1 - K, j1: lot.j + 1 + K };
+}
+const propH = (kind) => PROP_W[kind] * META[kind].h / META[kind].w;
+const FOUNTAIN_R = 1.0;   // 喷泉池在网格里的半径
+
+function drawShadows(g, R, props) {
+  // 先画所有投影（同一张图上叠，互相重叠的地方不会黑成一块：用两遍、每遍都不太深）
+  for (const lot of LOTS) if (lot.b) {
+    const q = bldGeom(lot);
+    prismShadow(g, R, rect(q.i0, q.j0, q.i1, q.j1), q.wallH, { a1: 0.46, a2: 0.28, b1: 22, b2: 9 });
+  }
+  const fi = FOUNTAIN_AT.i - FOUNTAIN_R / Math.SQRT2, fj = FOUNTAIN_AT.j - FOUNTAIN_R / Math.SQRT2;
+  for (const p of [...props, { kind: 'fountain' }]) {
+    const H = propH(p.kind);
+    if (p.kind === 'tree') {
+      const L = H * 0.6 * SHADOW_K, ci = p.i + SHADOW_DIR[0] * L, cj = p.j + SHADOW_DIR[1] * L;
+      soft(g, R, gridPath(g, gridEllipse(g, ci, cj, 0.36, 0.36)), `rgba(${SHADOW_COL},.40)`, 10);       // 树冠
+      soft(g, R, gridPath(g, hull([[p.i - 0.03, p.j], [p.i + 0.03, p.j], [ci - 0.03, cj + 0.2], [ci + 0.03, cj + 0.2]])), `rgba(${SHADOW_COL},.30)`, 3); // 树干
+      prismShadow(g, R, rect(p.i - 0.2, p.j - 0.2, p.i + 0.2, p.j + 0.2), 18, { a1: 0.3, a2: 0.2, b1: 5, b2: 2 });     // 树池护栏
+    } else if (p.kind === 'lamp') {
+      const L = H * 0.74 * SHADOW_K, ei = p.i + SHADOW_DIR[0] * L, ej = p.j + SHADOW_DIR[1] * L;
+      soft(g, R, gridPath(g, hull([[p.i - 0.025, p.j - 0.025], [p.i + 0.025, p.j + 0.025], [ei - 0.025, ej - 0.025], [ei + 0.025, ej + 0.025]])), `rgba(${SHADOW_COL},.36)`, 3);
+      soft(g, R, gridPath(g, gridEllipse(g, ei + 0.08, ej, 0.1, 0.07)), `rgba(${SHADOW_COL},.30)`, 4);  // 灯头
+    } else if (p.kind === 'vending') {
+      prismShadow(g, R, rect(p.i - 0.18, p.j - 0.42, p.i, p.j), H - 20, { a1: 0.44, a2: 0.28, b1: 10, b2: 4 });
+    } else if (p.kind === 'bikes') {
+      soft(g, R, gridPath(g, gridEllipse(g, p.i - 0.1, p.j - 0.15, 0.28, 0.55)), `rgba(${SHADOW_COL},.34)`, 9);
+    } else if (p.kind === 'fountain') {
+      prismShadow(g, R, gridEllipse(g, fi, fj, FOUNTAIN_R * 0.95, FOUNTAIN_R * 0.95), 46, { a1: 0.4, a2: 0.26, b1: 14, b2: 6 });
+      soft(g, R, gridPath(g, gridEllipse(g, fi + SHADOW_DIR[0] * 0.75, fj + SHADOW_DIR[1] * 0.75, 0.16, 0.16)), `rgba(${SHADOW_COL},.3)`, 8); // 中间的喷泉柱
+    }
+  }
+  // 再画接触阴影（更深、很窄）
+  for (const lot of LOTS) if (lot.b) {
+    const q = bldGeom(lot), e = 0.05;
+    contact(g, R, rect(q.i0 - e, q.j0 - e, q.i1 + e, q.j1 + e), 0.8, 4);
+  }
+  for (const p of props) {
+    if (p.kind === 'tree') contact(g, R, rect(p.i - 0.24, p.j - 0.24, p.i + 0.24, p.j + 0.24), 0.5, 3);
+    else if (p.kind === 'lamp') contact(g, R, gridEllipse(g, p.i, p.j, 0.07, 0.07), 0.7, 2);
+    else if (p.kind === 'vending') contact(g, R, rect(p.i - 0.21, p.j - 0.45, p.i + 0.03, p.j + 0.03), 0.75, 2.5);
+    else if (p.kind === 'bikes') contact(g, R, gridEllipse(g, p.i - 0.12, p.j - 0.12, 0.2, 0.5), 0.45, 3);
+  }
+  contact(g, R, gridEllipse(g, fi, fj, FOUNTAIN_R * 1.03, FOUNTAIN_R * 1.03, 40), 0.6, 4);
+}
+
+// =====================================================================
+// 地面灯光：路灯光圈、橱窗投到门前的光、售货机前的冷光。用 lighter 叠在地面和阴影上，不盖住纹理
+// =====================================================================
+function litPixels(name, key = name + '.lit') {
+  const im = IMG[key]; if (!im) return null;
+  const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+  try { return { w: im.width, h: im.height, d: x.getImageData(0, 0, im.width, im.height).data }; } catch { return null; }
+}
+function drawGroundLights(g, R, props) {
+  g.save(); g.globalCompositeOperation = 'lighter';
+  // 路灯：灯头正下方一圈暖黄，中间亮、边缘渐隐；湿地面上再拖一道竖向的倒影
+  for (const p of props) if (p.kind === 'lamp') {
+    const c = P(p.i, p.j), x = c.x + 16, y = c.y + 6;
+    g.save(); g.translate(x, y); g.scale(1, 0.5);
+    let rg = g.createRadialGradient(0, 0, 0, 0, 0, 104);
+    rg.addColorStop(0, 'rgba(255,206,140,.42)'); rg.addColorStop(0.3, 'rgba(255,188,112,.22)'); rg.addColorStop(0.65, 'rgba(255,170,96,.06)'); rg.addColorStop(1, 'rgba(255,160,90,0)');
+    g.fillStyle = rg; g.fillRect(-106, -106, 212, 212);
+    g.restore();
+    g.save(); g.translate(x, y + 24); g.scale(0.16, 1);
+    rg = g.createRadialGradient(0, 0, 0, 0, 0, 40);
+    rg.addColorStop(0, 'rgba(255,214,160,.22)'); rg.addColorStop(1, 'rgba(255,200,140,0)');
+    g.fillStyle = rg; g.fillRect(-42, -42, 84, 84);
+    g.restore();
+  }
+  // 橱窗：沿楼底两条朝向镜头的墙，取灯光层一楼那一条的亮度和颜色，在门前地面上铺对应形状的暖光
+  for (const lot of LOTS) if (lot.b) {
+    const q = bldGeom(lot), px = litPixels(lot.b), bp = litPixels(lot.b, lot.b); if (!px || !bp) continue;
+    const faces = [
+      { a: [q.i0, q.j1], b: [q.i1, q.j1], out: [0, 1] },    // 左前墙（朝 +j）
+      { a: [q.i1, q.j1], b: [q.i1, q.j0], out: [1, 0] },    // 右前墙（朝 +i）
+    ];
+    const n = 46;
+    for (const f of faces) for (let k = 0; k <= n; k++) {
+      const t = k / n, gi = f.a[0] + (f.b[0] - f.a[0]) * t, gj = f.a[1] + (f.b[1] - f.a[1]) * t;
+      const w = P(gi, gj);
+      let sr = 0, sg = 0, sb = 0, sa = 0, cnt = 0;
+      for (let hh = 6; hh <= 44; hh += 2) for (const dx of [-2, 0, 2]) {
+        const u = ((w.x + dx - q.left) / q.W * px.w) | 0, v = ((w.y - hh - q.top) / q.H * px.h) | 0;
+        cnt++;
+        if (u < 0 || v < 0 || u >= px.w || v >= px.h) continue;
+        const o = (v * px.w + u) * 4, al = px.d[o + 3] / 255;
+        // 底图里本来就很亮的玻璃（便利店的店内灯光直接画在底图上）也算光源
+        const L = (0.3 * bp.d[o] + 0.59 * bp.d[o + 1] + 0.11 * bp.d[o + 2]) / 255, bl = Math.max(0, (L - 0.62) / 0.38) * (bp.d[o + 3] / 255);
+        sr += px.d[o] * al + bp.d[o] * bl; sg += px.d[o + 1] * al + bp.d[o + 1] * bl; sb += px.d[o + 2] * al + bp.d[o + 2] * bl; sa += al + bl;
+      }
+      const I = Math.min(1, (sa / cnt) / 0.45);
+      if (I < 0.04) continue;
+      const r = sr / sa | 0, gg = sg / sa | 0, b = sb / sa | 0;
+      // 灯光层颜色偏亮白时往暖里拉一点（暖黄的店面光）
+      const cr = Math.min(255, r * 0.6 + 255 * 0.4) | 0, cg = Math.min(255, gg * 0.6 + 196 * 0.4) | 0, cb = Math.min(255, b * 0.55 + 128 * 0.45) | 0;
+      const ci = gi + f.out[0] * 0.3, cj = gj + f.out[1] * 0.3;
+      g.save(); g.setTransform(HX * R, HY * R, -HX * R, HY * R, -GX0 * R, 0);
+      const rg = g.createRadialGradient(ci, cj, 0, ci, cj, 0.46);
+      rg.addColorStop(0, `rgba(${cr},${cg},${cb},${(0.042 * I).toFixed(3)})`); rg.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+      g.fillStyle = rg; g.fillRect(ci - 0.5, cj - 0.5, 1, 1);
+      g.restore();
+    }
+  }
+  // 自动售货机：正面朝 +j（屏幕左下），面前一小块冷白光
+  for (const p of props) if (p.kind === 'vending') {
+    const ci = p.i - 0.09, cj = p.j + 0.26;
+    g.save(); g.setTransform(HX * R, HY * R, -HX * R, HY * R, -GX0 * R, 0);
+    const rg = g.createRadialGradient(ci, cj, 0, ci, cj, 0.42);
+    rg.addColorStop(0, 'rgba(206,230,255,.30)'); rg.addColorStop(0.5, 'rgba(190,220,255,.12)'); rg.addColorStop(1, 'rgba(180,214,255,0)');
+    g.fillStyle = rg; g.fillRect(ci - 0.45, cj - 0.45, 0.9, 0.9);
+    g.restore();
+  }
+  g.restore();
+}
+
 function noiseTile() {
   const s = 256, c = document.createElement('canvas'); c.width = c.height = s;
   const x = c.getContext('2d'), d = x.createImageData(s, s), p = d.data;
@@ -333,17 +545,23 @@ function noiseTile() {
 }
 
 // 人字纹：砖 2w × w，阶梯排列，每条阶梯平移 (2w, -2w) 铺满
-function herringbone(g, pathFn) {
+function herringbone(g, pathFn, sr = Math.random) {
   const w = 0.125;
   g.save(); pathFn(); g.clip();
+  const shade = (x, y, ww, hh) => {   // 每块砖轻微的明暗差
+    const v = sr() - 0.5;
+    g.fillStyle = v > 0 ? `rgba(255,240,232,${(v * 0.2).toFixed(3)})` : `rgba(60,34,44,${(-v * 0.2).toFixed(3)})`;
+    g.fillRect(x, y, ww, hh);
+  };
   g.beginPath();
   for (let k = -60; k <= 60; k++) for (let n = -20; n <= 170; n++) {
     const ox = n * w + 2 * k * w, oy = n * w - 2 * k * w;
     if (ox < 9.5 || oy < 9.5 || ox > N + 0.5 || oy > N + 0.5) continue;
+    shade(ox, oy, 2 * w, w); shade(ox, oy + w, w, 2 * w);
     g.rect(ox, oy, 2 * w, w);           // 横砖
     g.rect(ox, oy + w, w, 2 * w);       // 竖砖
   }
-  g.strokeStyle = 'rgba(92,62,58,.30)'; g.lineWidth = 0.011; g.stroke();
+  g.strokeStyle = 'rgba(70,44,46,.40)'; g.lineWidth = 0.012; g.stroke();
   g.restore();
 }
 
@@ -357,7 +575,7 @@ function makeObj({ src, left, top, w, h, fp, cls = '', bx, by, lean = 0 }) {
   el.style.width = w + 'px'; el.style.height = h + 'px';
   el.style.transformOrigin = `${bx - left}px ${by - top}px`;   // 所有纵深变形都以楼底为锚点
   el.style.transform = `translate(${left}px,${top}px)`;
-  if (src) { const im = src instanceof HTMLCanvasElement ? src : Object.assign(new Image(), { src: src.src, draggable: false, alt: '' }); el.appendChild(im); }
+  if (src) { const im = src instanceof HTMLCanvasElement ? asImg(src) : Object.assign(new Image(), { src: src.src, draggable: false, alt: "" }); el.appendChild(im); }
   const o = { el, left, top, w, h, fp, bx, by, lean, hb: by - top, zo: 1, c: 0, d: 1, depth: fp.i0 + fp.i1 + fp.j0 + fp.j1 };
   objs.push(o);
   return o;
@@ -376,13 +594,19 @@ function placeBuildings() {
     const o = makeObj({ src: base, left, top, w: W, h: H, cls: 'tw-bld', fp: { i0: lot.i, i1: lot.i + 2, j0: lot.j, j1: lot.j + 2 },
       bx, by, lean: LEAN_PER_FLOOR * SHOPS[lot.b].floors });
     if (IMG[lot.b + '.lit']) {
-      const lit = Object.assign(new Image(), { src: IMG[lot.b + '.lit'].src, alt: '', draggable: false });
+      const lit = asImg(bloomed(IMG[lot.b + '.lit'], { near: 0.9, wide: 0.6 }), IMG[lot.b + '.lit'].src);   // 灯光层 + 预先模糊好的辉光（垫在窗户下面，窗形不糊）
       lit.className = 'tw-lit';
       lit.style.setProperty('--dur', rand(7, 11).toFixed(1) + 's');
       lit.style.setProperty('--delay', (-rand(0, 10)).toFixed(1) + 's');
       o.el.appendChild(lit);
     }
-    if (base.__sign) o.el.appendChild(base.__sign);   // 招牌在灯光层上面，不跟着呼吸
+    if (base.__sign) {                                // 招牌在灯光层上面，自己有一点辉光和很慢的明暗
+      const sg = asImg(bloomed(base.__sign, { near: 0.8, wide: 0.5 }));
+      sg.className = 'tw-sign';
+      sg.style.setProperty('--dur', rand(9, 13).toFixed(1) + 's');
+      sg.style.setProperty('--delay', (-rand(0, 10)).toFixed(1) + 's');
+      o.el.appendChild(sg);
+    }
     o.shop = lot.b; o.lot = lot; o.mask = alphaMask(base);
     o.el.dataset.shop = lot.b;
     blds.push(o);
@@ -414,9 +638,36 @@ function placeProps(props) {
       gl.style.cssText = `left:${0.70 * W - D / 2}px;top:${0.262 * H - D / 2}px;width:${D}px;height:${D}px;--dur:${rand(4, 6.5).toFixed(1)}s;--delay:${(-rand(0, 5)).toFixed(1)}s`;
       o.el.appendChild(gl);
     }
+    if (p.kind === 'vending') {                       // 售货机正面的冷白辉光
+      const gl = document.createElement('div'); gl.className = 'tw-glow tw-cold';
+      const D = 64;
+      gl.style.cssText = `left:${0.5 * W - D / 2}px;top:${0.42 * H - D / 2}px;width:${D}px;height:${D}px;--dur:${rand(6, 9).toFixed(1)}s;--delay:${(-rand(0, 6)).toFixed(1)}s`;
+      o.el.appendChild(gl);
+    }
     if (p.kind === 'fountain') fountainObj = o;
     if (p.kind === 'bikes') bikesObj = o;
   }
+}
+
+// 辉光：把发光层缩小模糊（缩小再放大 = 便宜的模糊），垫在原图下面。只在加载时做一次
+function bloomed(src, { near = 0.5, wide = 0.3 } = {}) {
+  const w = src.width, h = src.height;
+  const down = (from, f) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * f)); c.height = Math.max(1, Math.round(h * f));
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(from, 0, 0, c.width, c.height); return c; };
+  const b4 = down(src, 1 / 4), b8 = down(b4, 1 / 8), b16 = down(b8, 1 / 16);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+  x.globalAlpha = wide; x.drawImage(b16, 0, 0, w, h);   // 大范围、很淡
+  x.globalAlpha = near; x.drawImage(b8, 0, 0, w, h);    // 贴着窗户的一圈
+  x.globalAlpha = 1; x.drawImage(src, 0, 0, w, h);      // 原图在最上面，窗形清楚
+  return c;
+}
+// 画好的画布转成 <img>：画布元素在浏览器里常常单独占一个合成层，图片不会，拖动时便宜得多
+function asImg(cv, fallback) {
+  const im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async';
+  if (fallback) im.src = fallback;             // 转好之前先用原图顶着
+  cv.toBlob((b) => { if (b) im.src = URL.createObjectURL(b); });
+  return im;
 }
 
 // 前后排序：两个物件在网格里若 A 的 i 或 j 整个在 B 之前，A 先画（被 B 挡住）
@@ -659,8 +910,8 @@ function apply() {
 }
 // 远景层滑到地面后面、看得见的部分全被不透明的地面挡住时，直接不显示（省掉整层合成；画面上本来就看不到）
 function inOpaqueGround(sx, sy) {
-  const g = toGrid((sx - V.tx) / V.s, (sy - V.ty) / V.s);
-  return g.i > 2.3 && g.j > 2.3 && g.i < N - 3.3 && g.j < N - 3.3;
+  const wx = (sx - V.tx) / V.s, wy = (sy - V.ty) / V.s;
+  return wy > FOG_SKIRT[1] && wy < GH && wx > GX0 && wx < GX0 + GW;   // 地面 + 雾裙在这里不透明
 }
 function cull(el, y0, y1) {
   const a = Math.max(0, y0), b = Math.min(V.vh, y1);
