@@ -877,8 +877,9 @@ html[data-studio-light='day'] .ins-card.locked .ins-art-bg { background: repeati
 @media (max-width: 600px) { .ins-hint { font-size: 12px; } }
 
 /* ---------- 检视 · 拆解 ---------- */
-.ins-layers { position: absolute; inset: 0; transform-style: preserve-3d; display: none; pointer-events: none; }
-.ins-card.exploding .ins-layers { display: block; }
+/* 拆解叠层一直保留在页面里（只切可见性，不用 display:none）：图片解码一次就一直留着，拆开 / 合起交接那一帧不会空白闪一下 */
+.ins-layers { position: absolute; inset: 0; transform-style: preserve-3d; visibility: hidden; pointer-events: none; }
+.ins-card.exploding .ins-layers { visibility: visible; }
 .ins-card.exploding .ins-face { visibility: hidden; }
 .ins-layer { position: absolute; inset: 0; transform-style: preserve-3d; }
 .ly-body { position: absolute; inset: 0; border-radius: var(--rad, 24px); overflow: hidden; }
@@ -1093,7 +1094,11 @@ html[data-studio-light='day'] .hall-card {
     var(--gr, none) right top / 3px 100% no-repeat,
     var(--gt, none) left top / 100% 3px no-repeat,
     var(--gb, none) left bottom / 100% 3px no-repeat,
-    var(--edge); }
+    var(--edge);
+  /* 只留外圈一圈（中间镂空）：侧边照样看得到厚度，但拆开时不会像一块实心板挡住落在卡厚里的背景、人物层 */
+  -webkit-mask: linear-gradient(#000 0 0) 0 0 / 100% 100% no-repeat, linear-gradient(#000 0 0) 50% 50% / calc(100% - 28px) calc(100% - 28px) no-repeat;
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) 0 0 / 100% 100% no-repeat exclude, linear-gradient(#000 0 0) 50% 50% / calc(100% - 28px) calc(100% - 28px) no-repeat; }
 /* 卡厚的侧边：拆开时随层间亮膜淡出、合好时淡回（不在交接那一帧突然出现 / 消失） */
 .ins-card.exploding .ins-edge { opacity: calc(1 - var(--exf, 0)); }
 

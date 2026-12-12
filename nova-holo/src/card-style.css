@@ -257,7 +257,9 @@
 /* 有 WebGL 时：CSS 光层随飞行进度淡出，WebGL 淡入（起飞那一刻和列表里那张一模一样） */
 .ins-card.cs.gl-on .ins-front :is(.cs-brush, .cs-prism, .cs-glint, .cs-dust) { opacity: calc((1 - var(--pv, 1)) * var(--o, 1)); }
 /* 彩色外框（.cs-holo）只在上面定义一次：转盘、详情都直接用它，WebGL 只在上面叠闪点，不再另画一套框 */
-.ins-card.cs.exploding .ins-front :is(.cs-depth, .cs-sign) { display: none; }
+/* 拆开前随卡面光泽一起收掉、合好后再淡回（拆解叠层里没有这一层），合起交接那一帧不会突然冒出来 */
+.ins-card.cs .ins-front .cs-holo { opacity: calc(var(--o, 1) * var(--fin, 1)); }
+/* 拆开时卡面整体 visibility:hidden（见 nova.css），卡面上的分层图不再 display:none，合起时不用重新解码 */
 /* 外框扫光、微缩字跟着卡面光泽一起淡出（签名在拆解分层里有自己的一层，交接时原样接上，不淡） / 淡入（拆开前收、合好后放），不在交接那一帧突然出现或消失 */
 .ins-card.cs .ins-front .cs-tex { opacity: var(--fin, 1); }
 .ins-card.cs .ins-front .cs-micro { opacity: calc(.13 * var(--fin, 1)); }
