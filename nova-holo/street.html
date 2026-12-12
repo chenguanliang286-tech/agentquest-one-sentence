@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1640" />
+  <title>3D 街道</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1640; overscroll-behavior: none; }
+    #street { position: fixed; inset: 0; }
+    #street canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+    #debug-btn {
+      position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom));
+      padding: 6px 10px; border: 1px solid rgba(255,255,255,.35); border-radius: 6px;
+      background: rgba(10,14,40,.45); color: rgba(255,255,255,.8); font: 12px/1 system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #debug-btn.on { background: rgba(51,230,255,.35); color: #fff; }
+  </style>
+  <script type="importmap">{ "imports": { "three": "./src/vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <div id="street"></div>
+  <button id="debug-btn" type="button" title="显示 / 隐藏网格（D 键）">网格</button>
+  <script type="module" src="./src/street/street.js"></script>
+</body>
+</html>
