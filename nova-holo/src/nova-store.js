@@ -46,10 +46,12 @@ export const defById = (id) => CARD_POOL.find((c) => c.id === id);
 
 /** 每张卡：抽到总数、合成已用、当前可用 */
 export function cardStock(id) {
-  const owned = read(BINDER_KEY, {})?.owned?.[id]?.count || 0;
+  const rec = read(BINDER_KEY, {})?.owned?.[id];
+  const owned = rec?.count || 0;
   const total = owned + (nova.bonus[id] || 0);
   const spent = nova.spent[id] || 0;
-  return { total, spent, free: Math.max(0, total - spent) };
+  // signed：抽到过几张签名卡（隐藏款）
+  return { total, spent, free: Math.max(0, total - spent), signed: rec?.signed || 0 };
 }
 
 export function canFuse(def) {

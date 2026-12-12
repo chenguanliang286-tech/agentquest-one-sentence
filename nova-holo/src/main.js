@@ -1,5 +1,6 @@
 import { PACK_BRAND, PACK_THEMES, RARITY_META, MASCOT_CONFIG, CARD_POOL } from './cards-config.js';
 import { createSoundController } from './sound.js';
+import { styleClass, faceVars, depthHtml, popHtml, surfaceHtml, signHtml, writeSign, rollSigned } from './card-style.js';
 
 const $ = (sel) => document.querySelector(sel);
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -126,11 +127,12 @@ function saveBinderState() {
   } catch {}
 }
 
-function recordCardUnlock(def, foilVariant) {
+function recordCardUnlock(def, foilVariant, signed = false) {
   const prev = binderState.owned[def.id];
   const isNew = !prev;
   const entry = prev || { count: 0, foils: [] };
   entry.count += 1;
+  if (signed) entry.signed = (entry.signed || 0) + 1; // 签名卡（隐藏款）
   if (foilVariant && !entry.foils.includes(foilVariant.label)) {
     entry.foils.push(foilVariant.label);
   }
@@ -243,7 +245,7 @@ function generatePackRoll({ forceGod = false } = {}) {
   const entries = rest.map((def) => {
     const foilChance = isGodPack ? 0.55 : def.rarity === 'common' ? 0.16 : 0.24;
     const foilVariant = Math.random() < foilChance ? pickOne(FOIL_VARIANTS) : null;
-    return { def, foilVariant };
+    return { def, foilVariant, signed: rollSigned(def, isGodPack) };
   });
 
   let maxRank = 1;
@@ -343,7 +345,7 @@ const preloadedImages = [
   'assets/brand/stage-dark.webp',
   'assets/brand/stage-light.webp',
   MASCOT_CONFIG.image,
-  ...CARD_POOL.flatMap((c) => [c.fullArtImage, c.cardArt || c.character?.image].filter(Boolean)),
+  ...CARD_POOL.flatMap((c) => [c.fullArtImage, c.cardArt || c.character?.image, c.layers?.bg, c.layers?.mask].filter(Boolean)),
 ].map((src) => {
   const img = new Image();
   img.src = src;
@@ -1093,7 +1095,7 @@ function buildCardBackMarkup() {
   );
 }
 
-function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) {
+function buildCardMarkup(cardDef, { foilVariant = null, showNew = false, signed = false } = {}) {
   const edges = '<i class="card-edge"></i><i class="card-edge"></i><i class="card-edge"></i>';
   const back = buildCardBackMarkup();
   const stampHtml = foilVariant ? `<span class="foil-stamp">${foilVariant.label}</span>` : '';
@@ -1110,14 +1112,17 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false } = {}) 
   return (
     edges +
     back +
-    `<div class="card-face">` +
+    `<div class="card-face" style="${faceVars(cardDef)}">` +
     `${newHtml}${stampHtml}` +
     `<i class="card-inner-bevel"></i>` +
     (cardDef.cardArt
-      ? `<div class="art-window"><img class="art-full" src="${cardDef.cardArt}" alt="${cardDef.name}"><i class="art-vignette"></i></div>`
+      ? `<div class="art-window"><img class="art-full" src="${cardDef.cardArt}" alt="${cardDef.name}">${depthHtml(cardDef)}<i class="art-vignette"></i></div>${popHtml(cardDef)}`
       : `<div class="art-window"><i class="art-vignette"></i><i class="art-floor-shadow"></i></div>`) +
     `<i class="foil-holo"></i>` +
     `<i class="foil-glare"></i>` +
+    surfaceHtml() +
+    (signed ? signHtml(cardDef) : '') +
+    `<i class="cs-reveal"></i>` +
     `<div class="card-plaque">` +
     `<div class="card-head-row">` +
     `<b class="card-title">${cardDef.name}</b>` +
@@ -1204,9 +1209,17 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
   cardObj.el.classList.remove('unrevealed');
   cardObj.el.classList.add('revealed');
 
-  const { def, foilVariant } = cardObj;
+  const { def, foilVariant, signed } = cardObj;
   const rank = RARITY_META[def.rarity].rank;
-  const isNew = recordCardUnlock(def, foilVariant);
+  const isNew = recordCardUnlock(def, foilVariant, signed);
+  // 3D 透视（秘藏）专属揭晓光效；签名卡的签名在翻开后一笔一笔写出来
+  if (def.rarity === 'secret' && !prefersReducedMotion) {
+    cardObj.el.classList.remove('reveal-3d');
+    void cardObj.el.offsetWidth;
+    cardObj.el.classList.add('reveal-3d');
+    setTimeout(() => cardObj.el.classList.remove('reveal-3d'), 1900);
+  }
+  if (signed) writeSign(cardObj.el);
 
   if (isNew && cardObj.newBadgeEl) {
     cardObj.newBadgeEl.hidden = false;
@@ -1214,7 +1227,7 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
 
   cardObj.el.setAttribute(
     'aria-label',
-    `${def.name}，${def.rarityLabel}${foilVariant ? ' · ' + foilVariant.label : ''}，编号 ${def.serial}。点击可放大检视。`
+    `${def.name}，${def.rarityLabel}${foilVariant ? ' · ' + foilVariant.label : ''}${signed ? ' · 签名卡' : ''}，编号 ${def.serial}。点击可放大检视。`
   );
 
   cardObj.flip.configure(rank >= 4 ? 0.58 : 0.44, 0.25);
@@ -1232,7 +1245,9 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
   spawnFlipBurst(cardObj);
   triggerStageImpact(def.rarity);
 
-  if (!silentBanner && rank >= 4) {
+  if (!silentBanner && signed) {
+    showPullBanner('SIGNED EDITION', `隐藏款签名卡 · ${def.name}`);
+  } else if (!silentBanner && rank >= 4) {
     showPullBanner(
       def.rarity === 'secret' ? 'SECRET RARE DISCOVERED' : 'ULTRA RARE HIT',
       `${def.rarity === 'secret' ? '秘藏幻彩出货' : '超稀有金卡'} · ${def.name}${foilVariant ? ' (' + foilVariant.label + ')' : ''}`
@@ -1250,17 +1265,17 @@ function spawnPackCards() {
   const maxTearY = Math.max(...tearVertices.map((q) => q[1]));
 
   cards = entries.map((entry, idx) => {
-    const { def, foilVariant } = entry;
+    const { def, foilVariant, signed } = entry;
     const meta = RARITY_META[def.rarity];
     const el = document.createElement('div');
-    el.className = `card rarity-${def.rarity} unrevealed${foilVariant ? ` variant-${foilVariant.key}` : ''}`;
+    el.className = `card rarity-${def.rarity} unrevealed${foilVariant ? ` variant-${foilVariant.key}` : ''} ${styleClass(def, signed)}`;
     el.style.setProperty('--card-frame-bg', def.frameBg);
     el.style.setProperty('--card-plaque-bg', def.plaqueBg || 'rgba(20, 20, 28, 0.92)');
     el.style.setProperty('--card-edge-color', def.edgeColor);
     el.style.setProperty('--card-text-color', def.textColor);
     el.style.setProperty('--card-window-bg', def.windowBg);
     el.style.setProperty('--aura-color', meta.aura);
-    el.innerHTML = buildCardMarkup(def, { foilVariant });
+    el.innerHTML = buildCardMarkup(def, { foilVariant, signed });
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', '未翻开的神秘卡牌，点击翻开揭晓。');
     el.style.zIndex = String(entries.length - idx);
@@ -1270,6 +1285,7 @@ function spawnPackCards() {
       el,
       def,
       foilVariant,
+      signed,
       idx,
       slot: entries.length - 1 - idx,
       faceEl: el.querySelector('.card-face'),
@@ -1458,13 +1474,15 @@ function spawnShowcaseCard(def, foilLabel = null) {
   dismissShowcaseCard();
   const foilVariant = FOIL_VARIANTS.find((f) => f.label === foilLabel) || null;
   const el = document.createElement('div');
-  el.className = `card rarity-${def.rarity} settled revealed front-visible${foilVariant ? ` variant-${foilVariant.key}` : ''}`;
+  const signed = (binderState.owned[def.id]?.signed || 0) > 0;
+  el.className = `card rarity-${def.rarity} settled revealed front-visible${foilVariant ? ` variant-${foilVariant.key}` : ''} ${styleClass(def, signed)}`;
   el.style.setProperty('--card-frame-bg', def.frameBg);
   el.style.setProperty('--card-plaque-bg', def.plaqueBg || 'rgba(20, 20, 28, 0.92)');
   el.style.setProperty('--card-edge-color', def.edgeColor);
   el.style.setProperty('--card-text-color', def.textColor);
   el.style.setProperty('--card-window-bg', def.windowBg);
-  el.innerHTML = buildCardMarkup(def, { foilVariant });
+  el.innerHTML = buildCardMarkup(def, { foilVariant, signed });
+  if (signed) writeSign(el, true);
   el.style.zIndex = '45';
   scene.append(el);
 
@@ -2341,6 +2359,8 @@ function tick(nowMs) {
       c.faceEl.style.setProperty('--px', (50 + nx * 50).toFixed(1));
       c.faceEl.style.setProperty('--py', (50 - ny * 50).toFixed(1));
       c.faceEl.style.setProperty('--hyp', Math.min(1, Math.hypot(nx, ny)).toFixed(3));
+      c.el.style.setProperty('--nx', nx.toFixed(3));
+      c.el.style.setProperty('--ny', ny.toFixed(3));
     }
   }
 
@@ -2358,6 +2378,8 @@ function tick(nowMs) {
     showcaseCard.faceEl.style.setProperty('--px', (50 + nx * 50).toFixed(1));
     showcaseCard.faceEl.style.setProperty('--py', (50 - ny * 50).toFixed(1));
     showcaseCard.faceEl.style.setProperty('--hyp', Math.min(1, Math.hypot(nx, ny)).toFixed(3));
+    showcaseCard.el.style.setProperty('--nx', nx.toFixed(3));
+    showcaseCard.el.style.setProperty('--ny', ny.toFixed(3));
   }
 
   if (stageState === 'open' && orbitStartedAt && clockSec > orbitStartedAt + (prefersReducedMotion ? 0.1 : ORBIT_DURATION + 0.22)) {

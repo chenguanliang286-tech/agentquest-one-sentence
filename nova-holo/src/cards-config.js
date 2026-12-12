@@ -7,6 +7,10 @@
  *    卡框、稀有度、闪膜和卡背照旧；`character.image` 仍是家园里的宠物形象。
  *    `faceAt: { x, y }` 是人物脸在插画里的位置（0–1，左上为原点）：展馆检视时脸附近不加镭射和碎钻。
  *    所有卡的卡背统一用 `assets/cards/back.webp`。
+ * 4. 卡体款式 `body`（和稀有度分开）：'paper' 纸质薄卡、'metal' 全金属薄卡、'prism' 炫彩薄卡、'thick' 厚框金属卡。
+ *    不写时按稀有度给默认值。稀有度决定特效等级：普通 → 精良 → 镭射 → 2.5D 透视 → 3D 透视（规则在 card-style.js）。
+ * 5. 分层视差 `layers: { bg, mask }`（传说 / 秘藏卡用）：bg 是去掉人物后的背景，mask 是人物轮廓（白色 + 透明度），
+ *    人物层直接用 cardArt 套上这个轮廓，不需要再存一份人物图。
  * 2. 整张卡面直出：在卡片对象上增加 `fullArtImage: 'assets/your-card.png'`，保留全息闪膜、卡背悬念翻牌与厚度。
  */
 
@@ -50,7 +54,7 @@ export const MASCOT_CONFIG = {
 // 12 张完整图鉴卡池（4 Common · 3 Rare · 2 Holo · 2 Ultra · 1 Secret）
 export const CARD_POOL = [
   {
-    id: 'mochi',
+    id: 'mochi', body: 'paper',
     name: 'Mochi',
     tag: 'SPARK',
     trait: '初生暖焰 · Ember Puff',
@@ -75,7 +79,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'voxel',
+    id: 'voxel', body: 'paper',
     name: 'Voxel',
     tag: 'MATRIX',
     trait: '晶格构筑 · Jade Tessera',
@@ -100,7 +104,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'sprout',
+    id: 'sprout', body: 'paper',
     name: 'Sprout',
     tag: 'FLORA',
     trait: '晨露新芽 · Canopy Dew',
@@ -125,7 +129,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'cloudy',
+    id: 'cloudy', body: 'paper',
     name: 'Nimbus',
     tag: 'ZEPHYR',
     trait: '高空流云 · Stratosphere',
@@ -149,7 +153,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'blaze',
+    id: 'blaze', body: 'paper',
     name: 'Ember',
     tag: 'IGNIS',
     trait: '熔核炽羽 · Magma Core',
@@ -174,7 +178,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'ripple',
+    id: 'ripple', body: 'metal',
     name: 'Tide',
     tag: 'ABYSS',
     trait: '深海潮汐 · Pelagic Pulse',
@@ -199,7 +203,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'amethyst',
+    id: 'amethyst', body: 'paper',
     cardArt: 'assets/cards/amethyst.webp', faceAt: { x: 0.6, y: 0.2 },
     name: 'Facet',
     tag: 'CRYSTAL',
@@ -225,7 +229,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'saturn',
+    id: 'saturn', body: 'prism',
     cardArt: 'assets/cards/saturn.webp', faceAt: { x: 0.42, y: 0.16 },
     name: 'Orbit',
     tag: 'COSMOS',
@@ -252,7 +256,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'nebula',
+    id: 'nebula', body: 'metal',
     cardArt: 'assets/cards/nebula.webp', faceAt: { x: 0.5, y: 0.15 },
     name: 'Vortex',
     tag: 'NEBULA',
@@ -278,7 +282,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'prismix',
+    id: 'prismix', body: 'prism', layers: { bg: 'assets/cards/layers/prismix-bg.webp', mask: 'assets/cards/layers/prismix-mask.webp' },
     cardArt: 'assets/cards/prismix.webp', faceAt: { x: 0.53, y: 0.21 },
     name: 'Prismix',
     tag: 'ORIGIN',
@@ -303,7 +307,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'helios',
+    id: 'helios', body: 'thick', layers: { bg: 'assets/cards/layers/helios-bg.webp', mask: 'assets/cards/layers/helios-mask.webp' },
     cardArt: 'assets/cards/helios.webp', faceAt: { x: 0.53, y: 0.2 },
     name: 'Helios',
     tag: 'SOLAR',
@@ -328,7 +332,7 @@ export const CARD_POOL = [
     },
   },
   {
-    id: 'astral',
+    id: 'astral', body: 'thick', layers: { bg: 'assets/cards/layers/astral-bg.webp', mask: 'assets/cards/layers/astral-mask.webp' },
     cardArt: 'assets/cards/astral.webp', faceAt: { x: 0.52, y: 0.15 },
     name: 'Astral',
     tag: 'RELIC',

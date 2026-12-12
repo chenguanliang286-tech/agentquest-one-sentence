@@ -5,6 +5,7 @@
 import { CARD_POOL } from './cards-config.js';
 import { FUSE_NEED, RARITY_CN, EGG_PITY, getState, cardStock, canFuse } from './nova-store.js';
 import { eggSvg } from './nova-art.js';
+import { BODIES, bodyOf, styleClass, faceVars, depthHtml, popHtml, surfaceHtml, signHtml, writeSign } from './card-style.js';
 import { wheelTick, wheelSettle, inspectOpen, inspectClose, inspectFlip, inspectEdge, inspectGlint, explodeOut, explodeIn } from './nova-sfx.js';
 
 const N = CARD_POOL.length;
@@ -44,7 +45,7 @@ const VS = `attribute vec2 a; varying vec2 vUv; void main(){ vUv = vec2(a.x * .5
 const FS = `precision highp float;
 varying vec2 vUv;
 uniform sampler2D uMap, uEmb;
-uniform vec2 uSize; uniform float uPx, uK, uRad, uEmbK, uGloss, uBrush, uHoloK;
+uniform vec2 uSize; uniform float uPx, uK, uRad, uEmbK, uGloss, uBrush, uHoloK, uBev, uMatte, uPrism;
 uniform vec3 uTx, uTy, uN, uEye, uL1, uK1, uTint;
 uniform int uPat;
 float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -68,28 +69,34 @@ void main(){
   vec2 t = -(texture2D(uEmb, vUv).rg * 255. - 128.) / 400. * uEmbK * uK;
   vec2 c = px - uSize * .5, q = abs(c) - (uSize * .5 - uRad);
   float sd = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - uRad;
-  if (sd > -2.4) { vec2 dir = q.x > 0. && q.y > 0. ? normalize(q) * sign(c) : q.x > q.y ? vec2(sign(c.x), 0.) : vec2(0., sign(c.y));
-    t += dir * (1. - smoothstep(0., 2.4, -sd)) * .55; }
+  // 卡边倒角：薄卡 2.4px 一圈圆边，厚框金属卡是一道更宽的斜面
+  if (sd > -uBev) { vec2 dir = q.x > 0. && q.y > 0. ? normalize(q) * sign(c) : q.x > q.y ? vec2(sign(c.x), 0.) : vec2(0., sign(c.y));
+    t += dir * (1. - smoothstep(0., uBev, -sd)) * mix(.55, .9, step(3., uBev)); }
   float pn = vn(px * .9) * .55 + vn(px * .31 + 3.1) * .45;
   t += (vec2(vn(px * .7 + 11.), vn(px * .7 + 23.)) - .5) * .018;
   vec3 n = normalize(uN + uTx * t.x + uTy * t.y);
   vec3 r = reflect(-V, n);
-  float band = bandAt(r, -.04, .06), wide = bandAt(r, -.04, .3);
+  // 灯带在卡外两侧（正放时看不到），卡一倾斜，它的倒影就斜着扫过卡面：细、锐、对比强
+  float sv = dot(r.xy, BD);
+  float band = exp(-pow((sv - .27) / .03, 2.)) + .8 * exp(-pow((sv + .29) / .03, 2.));
+  float wide = exp(-pow((sv - .27) / .16, 2.)) + .8 * exp(-pow((sv + .29) / .16, 2.));
   float F = .04 + .96 * pow(1. - max(dot(n, V), 0.), 5.);
-  // 覆膜清漆：很淡，亮处略微发白
-  vec3 spec = vec3(F * (band * 4.5 + wide * .7 + .15));
-  // 外框金属：倒影跟着拉丝方向拉长，哑光的糊开、亮金的更集中
+  // 覆膜清漆：很淡，亮处略微发白；普通卡是哑光纸，几乎不反光
+  vec3 spec = vec3(F * (band * 7. + wide * .3 + .06) * (1. - uMatte * .9));
+  // 金属：竖拉丝。每一条竖纹朝向略有不同，光带横着扫过时一条条依次亮起；平时只看得出很淡的竖纹
   if (metal > .01) {
-    vec2 rb = vec2(r.x * mix(1., .28, uBrush), r.y);
-    float s = dot(rb, BD) + .04, w = mix(.2, .085, uGloss);
-    float mb = exp(-s * s / (w * w));
-    float grain = uBrush > .5 ? .7 + .3 * h1(vec2(floor(px.y * 1.3), floor(px.x / 40.))) : .9 + .1 * pn;
-    spec += uTint * metal * (mb * mix(.28, 1.05, uGloss) * grain + wide * .06);
+    float cj = h1(vec2(floor(px.x * 1.15), 3.7)), ck = h1(vec2(floor(px.x * .35), 9.1));
+    float sx = r.x + (cj - .5) * .05 + (ck - .5) * .025;
+    float w = mix(.05, .02, uGloss);
+    float mb = exp(-pow((sx - .3) / w, 2.)) + .85 * exp(-pow((sx + .3) / w, 2.));
+    float mw = exp(-pow((sx - .3) / .14, 2.)) + .85 * exp(-pow((sx + .3) / .14, 2.));
+    float streak = .45 + .55 * cj;
+    spec += uTint * metal * (mb * mix(.7, 1.9, uGloss) * streak + mw * .07 + .035 * streak);
   }
-  // 倒角上的一道细高光：只有斜面（外框内沿、卡边、凸字）才对得上左上方的灯
+  // 倒角上的细亮线：只有斜面（外框内沿、卡边倒角、凸字）才对得上灯，很锐
   vec3 L = normalize(uL1 - P), H = normalize(L + V);
-  float bev = max(0., pow(max(dot(n, H), 0.), 70.) - pow(max(dot(uN, H), 0.), 70.));
-  spec += mix(vec3(1.), uTint, metal * .6) * bev * .75;
+  float bev = max(0., pow(max(dot(n, H), 0.), 160.) - pow(max(dot(uN, H), 0.), 160.));
+  spec += mix(vec3(1.), uTint, metal * .6) * bev * (1.1 - uMatte * .8);
   // 局部镭射：外框 / 名字栏是细密的菱形纹，背景是小星纹；颜色跟着倒影方向变
   float rv = dot(r.xy, BD);
   if (uPat == 1 && holoL + holoS > .004) {
@@ -100,7 +107,14 @@ void main(){
     float star = (1. - smoothstep(.75, 1., sqrt(d.x) + sqrt(d.y))) * step(.55, h1(ci + 9.1));
     float patt = holoL * lat + holoS * star;
     float hue = fract(rv * 2.6 + dot(px, vec2(.55, -.35)) / uSize.x * .45 + .15);
-    spec += spectral(400. + 300. * hue) * patt * (.1 + band * 2.4 + wide * .45) * uHoloK;
+    spec += spectral(400. + 300. * hue) * patt * (.1 + band * 2. + wide * .55) * uHoloK;
+  }
+  // 炫彩薄卡：整张彩虹棱镜光（细斜光栅 + 大片色带），颜色跟着角度流动；脸上的区域图是 0
+  if (uPrism > 0. && holoL > .004) {
+    float gl = abs(fract((px.x * .5 - px.y * .866) / 3.4) - .5);
+    float grate = .55 + .45 * smoothstep(.12, .42, gl);
+    float hue = fract(rv * 1.7 + (px.x + px.y * .6) / uSize.x * .55);
+    spec += spectral(400. + 300. * hue) * holoL * grate * (.16 + wide * .9 + band * 1.6) * uPrism;
   }
   // 碎钻：一粒粒小晶面，各自朝向不同，转到对上灯带或主灯才闪一下
   if (uPat == 2 && holoL + holoS > .004) {
@@ -179,14 +193,16 @@ function drawTextEl(g, el, face) {
   g.fillText(el.textContent.trim(), b.x, b.y + b.h / 2);
 }
 
-// 每种稀有度：外框金属的颜色 / 光泽 / 拉丝；镭射样式（0 无、1 全息、2 碎钻）和各区域的量
+// 每级特效（和 card-style.js 的 TIERS 对应）：外框金属的颜色 / 光泽；镭射样式（0 无、1 全息、2 碎钻）和各区域的量；matte 哑光纸
 const LOOK = {
-  common: { tint: [0.78, 0.8, 0.84], gloss: 0.05, brush: 0, pat: 0, frame: 0, plate: 0, bg: 0, holoK: 0 },
-  rare: { tint: [0.66, 0.78, 1.0], gloss: 0.55, brush: 1, pat: 0, frame: 0, plate: 0, bg: 0, holoK: 0 },
-  holo: { tint: [0.86, 0.88, 0.94], gloss: 0.6, brush: 0, pat: 1, frame: 0.95, plate: 0.35, bg: 0.6, holoK: 0.9 },
-  ultra: { tint: [1.0, 0.78, 0.4], gloss: 0.8, brush: 0, pat: 1, frame: 0, plate: 0.45, bg: 1, holoK: 0.8 },
-  secret: { tint: [1.0, 0.8, 0.45], gloss: 0.75, brush: 0, pat: 2, frame: 1, plate: 0.5, bg: 0.22, holoK: 1 },
+  common: { tint: [0.8, 0.8, 0.8], gloss: 0, brush: 0, pat: 0, frame: 0, plate: 0, bg: 0, holoK: 0, matte: 1, metal: 0 },
+  rare: { tint: [0.92, 0.95, 1.0], gloss: 0.6, brush: 1, pat: 0, frame: 0, plate: 0, bg: 0, holoK: 0, matte: 0, metal: 1 },
+  holo: { tint: [0.9, 0.92, 0.97], gloss: 0.65, brush: 1, pat: 1, frame: 0.95, plate: 0.35, bg: 0.6, holoK: 0.9, matte: 0, metal: 1 },
+  ultra: { tint: [1.0, 0.8, 0.45], gloss: 0.85, brush: 1, pat: 1, frame: 0.3, plate: 0.45, bg: 1, holoK: 0.85, matte: 0, metal: 1 },
+  secret: { tint: [1.0, 0.8, 0.45], gloss: 0.8, brush: 1, pat: 2, frame: 1, plate: 0.5, bg: 0.3, holoK: 1, matte: 0, metal: 1 },
 };
+const lookOf = (def) => LOOK[def.rarity] || LOOK.common;
+const bodyDims = (def) => BODIES[bodyOf(def)];
 
 const foil = { canvas: null, glx: null, key: '', back: null, bkey: '', bTimer: 0, fTimer: 0, t0: 0, dpr: 1, backCache: null };
 function foilCanvas() {
@@ -243,7 +259,8 @@ function foilBuildMap(card, def, locked) {
   const bb = bw * 1.7;
   const rad = parseFloat(card.style.getPropertyValue('--rad')) || 24;
   const rin = rad * 0.42;
-  const lk = LOOK[def.rarity];
+  const lk = lookOf(def);
+  const body = bodyOf(def);
   const mc = document.createElement('canvas');
   mc.width = Math.round(W);
   mc.height = Math.round(H);
@@ -254,7 +271,7 @@ function foilBuildMap(card, def, locked) {
   const ch = (r, gg, b) => `rgb(${Math.round(r * 255)},${Math.round(gg * 255)},${Math.round(b * 255)})`;
   const win = (fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect(bw, bw, W - 2 * bw, H - bw - bb, rin); g.fill(); };
   // 外框（整张减去画窗）
-  g.fillStyle = ch(locked ? 0 : lk.frame, lk.pat === 2 ? 0 : 1, 0);
+  g.fillStyle = ch(locked ? 0 : body === 'prism' ? 0.9 : lk.frame, lk.pat === 2 || !lk.metal ? 0 : 1, 0);
   g.beginPath(); g.roundRect(0, 0, W, H, rad); g.roundRect(bw, bw, W - 2 * bw, H - bw - bb, rin); g.fill('evenodd');
   if (lk.pat === 2) { // 黑金边：只有那一圈金边是金属
     const rw = bw * 0.27;
@@ -262,6 +279,8 @@ function foilBuildMap(card, def, locked) {
   }
   if (!locked) {
     if (lk.bg) win(ch(0, 0, lk.bg));
+    if (body === 'prism') win(ch(0.85, 0, 0)); // 炫彩：整张都是棱镜光
+    if (body === 'metal' && lk.metal) win(ch(0, 0.28, 0)); // 全金属：画印在拉丝金属上
     // 人物：立绘按轮廓整只清掉；整幅插画只清脸附近一圈
     const art = front.querySelector('.ins-art');
     const A = offIn(art, front);
@@ -333,7 +352,8 @@ function drawSide(card, def, rx, ry, side) {
   const off = R([0, 0, side * (T / 2 + 1)]);
   const rel = (p) => p.map((x, i) => x - off[i]);
   const [L1] = lights(W);
-  const lk = side > 0 ? LOOK[def.rarity] : LOOK_BACK;
+  const lk = side > 0 ? lookOf(def) : LOOK_BACK;
+  const body = bodyOf(def);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, side > 0 ? tex.embF : tex.embB);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, side > 0 ? tex.mapF : tex.mapB);
   gl.uniform2f(U.uSize, W, H);
@@ -352,6 +372,9 @@ function drawSide(card, def, rx, ry, side) {
   gl.uniform1f(U.uBrush, lk.brush);
   gl.uniform1f(U.uHoloK, card.classList.contains('locked') && side > 0 ? 0 : lk.holoK);
   gl.uniform1i(U.uPat, lk.pat);
+  gl.uniform1f(U.uBev, body === 'thick' ? Math.max(4, W * 0.016) : 2.4);
+  gl.uniform1f(U.uMatte, lk.matte || 0);
+  gl.uniform1f(U.uPrism, side > 0 && body === 'prism' && !card.classList.contains('locked') ? 0.9 : 0);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -361,7 +384,7 @@ function drawFoil(card, def, rx, ry) {
 }
 
 /* ---------- 卡背：所有卡同一张印好的卡背图，金线是烫金（压凸 + 金属反光 + 一点镭射），和正面同一层纸纹和覆膜 ---------- */
-const LOOK_BACK = { tint: [1.0, 0.8, 0.45], gloss: 0.8, brush: 0, pat: 1, holoK: 0.45 };
+const LOOK_BACK = { tint: [1.0, 0.8, 0.45], gloss: 0.8, brush: 0, pat: 1, holoK: 0.45, matte: 0, metal: 1 };
 function backCanvas(card) {
   if (!foil.back) {
     foil.back = document.createElement('canvas');
@@ -429,8 +452,12 @@ const hslRgb = (h, s, l) => {
 };
 function lightEdges(card, rx, ry) {
   const rarity = (card.className.match(/r-(\w+)/) || [])[1] || 'common';
-  const matte = true; // 卡是纸做的：侧边是哑光的纸芯
-  const tint = rarity === 'secret' ? [70, 64, 60] : [250, 247, 240];
+  // 纸卡 / 炫彩卡的侧边是哑光纸芯；全金属和厚框金属卡的侧边是金属，会反光
+  const metalSide = card.classList.contains('b-metal') || card.classList.contains('b-thick');
+  const matte = !metalSide || rarity === 'common';
+  const tint = metalSide
+    ? { rare: [225, 230, 240], holo: [230, 234, 242], ultra: [255, 214, 140], secret: [255, 210, 130] }[rarity] || [210, 210, 210]
+    : rarity === 'secret' ? [70, 64, 60] : [250, 247, 240];
   const W = card.offsetWidth;
   const H = card.offsetHeight;
   const T = parseFloat(card.style.getPropertyValue('--T')) || 0;
@@ -601,15 +628,16 @@ function build() {
   cards = CARD_POOL.map((def, i) => {
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = `hall-card r-${def.rarity} f-card${def.cardArt ? ' has-art' : ''}`;
+    el.className = `hall-card r-${def.rarity} f-card${def.cardArt ? ' has-art' : ''} ${styleClass(def)}`;
+    el.style.cssText = faceVars(def);
     el.dataset.i = i;
     el.innerHTML = `
       <span class="hc-art"><img src="${esc(artOf(def))}" alt="" draggable="false"></span>
-      <span class="hc-sheen"></span>${slabParts(def)}
+      <span class="hc-sheen"></span>${slabParts(def)}${surfaceHtml()}${def.rarity === 'common' ? '' : signHtml(def)}
       <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
       <span class="hc-count"></span>`;
     world.append(el);
-    return { el, def, bwk: 1, sheen: el.querySelector('.hc-sheen'), count: el.querySelector('.hc-count'), art: el.querySelector('.hc-art') };
+    return { el, def, bwk: bodyDims(def).bw / SLAB_BW, sheen: el.querySelector('.hc-sheen'), count: el.querySelector('.hc-count'), art: el.querySelector('.hc-art') };
   });
 
   info.innerHTML = `
@@ -785,8 +813,8 @@ function bind() {
 }
 
 /* ---------- 检视：放大、翻面、拖动倾斜 ---------- */
-const TILT_Y = 5; // 拖动最多转 5° 左右：像拿在手里轻轻晃一张卡
-const TILT_X = 5;
+const TILT_Y = 14; // 拖动 / 手机倾斜最多转 14° 左右，高光和镭射颜色跟着走
+const TILT_X = 13;
 const EX_TY = 26; // 拆开后可以转得多一些，看清各层
 const EX_TX = 20;
 const EX_RX = 50; // 拆开后向后躺下的角度
@@ -803,8 +831,8 @@ function faceFront(def, total) {
   return `
     <span class="ins-art">
       <span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span>
-      <img src="${esc(artOf(def))}" alt="" draggable="false">
-    </span>
+      <img src="${esc(artOf(def))}" alt="" draggable="false">${locked ? '' : depthHtml(def)}
+    </span>${locked ? '' : popHtml(def)}${surfaceHtml()}${locked ? '' : signHtml(def)}
     <span class="hc-sheen"></span>${slabParts(def)}
     <span class="ins-foil"></span><span class="ins-glare"></span>
     <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
@@ -926,8 +954,9 @@ function applyLook() {
   st.setProperty('--kc', lerp(scale, k1, p).toFixed(4));
   // 卡面底纹按「世界单位」排版再整体缩放：起飞时与轮盘里的条纹完全对齐，放大后像同一张卡被拿近
   st.setProperty('--bgk', (w / c.lw).toFixed(5));
-  st.setProperty('--bw', `${lerp(c.lbw * scale, R.w * SLAB_BW, p).toFixed(2)}px`);
-  st.setProperty('--T', `${(R.w * CARD_T * smoothstep(0, 1, p)).toFixed(2)}px`);
+  const B = bodyDims(CARD_POOL[insp.i]);
+  st.setProperty('--bw', `${lerp(c.lbw * scale, R.w * B.bw, p).toFixed(2)}px`);
+  st.setProperty('--T', `${(R.w * B.T * smoothstep(0, 1, p)).toFixed(2)}px`);
   st.setProperty('--rad', `${lerp(c.lrad * scale, clamp(R.w * 0.045, 18, 30), p).toFixed(2)}px`);
   st.setProperty('--shadow', `0 ${sy.toFixed(1)}px ${sb.toFixed(1)}px ${ss.toFixed(1)}px ${day ? `rgba(15,23,42,${sa.toFixed(3)})` : `rgba(8,5,25,${sa.toFixed(3)})`}`);
   st.setProperty('--bright', lerp(c.lbright, 1, p).toFixed(3));
@@ -961,7 +990,9 @@ function openInspect(i) {
   const { total } = cardStock(def.id);
   const layer = root.querySelector('#hallInspect');
   const card = layer.querySelector('.ins-card');
-  card.className = `ins-card r-${def.rarity} c-${CRAFT[def.rarity]} f-card${def.cardArt ? ' has-art' : ''}${total ? '' : ' locked'}`;
+  const signed = total > 0 && cardStock(def.id).signed > 0;
+  card.className = `ins-card r-${def.rarity} c-${CRAFT[def.rarity]} f-card${def.cardArt ? ' has-art' : ''}${total ? '' : ' locked'} ${styleClass(def, signed)}`;
+  card.style.cssText = faceVars(def);
   phoneTilt();
   card.querySelector('.ins-front').innerHTML = faceFront(def, total);
   // 覆膜画布：放在正面最上面，盖住卡画、名字、角标和编号
@@ -974,6 +1005,7 @@ function openInspect(i) {
     foilClearMap();
   }
   card.querySelector('.ins-back').innerHTML = faceBack(def, total);
+  if (signed) writeSign(card.querySelector('.ins-front')); // 签名在大图里重新一笔一笔写一遍
   if (foil.glx) backCanvas(card); // 卡背的光油 / 光栅画布
   card.querySelector('.ins-layers').innerHTML = layersHtml(def, total);
   card.classList.remove('exploding');
@@ -996,7 +1028,7 @@ function openInspect(i) {
   wakeInspect();
 }
 
-/* 手机倾斜：以点开那一刻的姿势为零点，转动 20° 左右对应卡片转 5°；零点会慢慢跟上，拿久了自动回正。
+/* 手机倾斜：以点开那一刻的姿势为零点，手机转 20° 左右，卡片跟着转十几度；零点会慢慢跟上，拿久了自动回正。
    只在触屏设备上开；iOS 要先问一次权限（点开卡片本身就是一次点按，可以直接问） */
 const phone = { x: 0, y: 0, b0: null, g0: null, on: false };
 function onOrient(e) {
@@ -1004,8 +1036,8 @@ function onOrient(e) {
   if (phone.b0 == null) { phone.b0 = e.beta; phone.g0 = e.gamma; }
   phone.b0 += (e.beta - phone.b0) * 0.004;
   phone.g0 += (e.gamma - phone.g0) * 0.004;
-  phone.y = TILT_Y * Math.tanh((e.gamma - phone.g0) / 16);
-  phone.x = -TILT_X * Math.tanh((e.beta - phone.b0) / 16);
+  phone.y = TILT_Y * Math.tanh((e.gamma - phone.g0) / 22);
+  phone.x = -TILT_X * Math.tanh((e.beta - phone.b0) / 22);
 }
 function phoneTilt() {
   phone.b0 = phone.g0 = null;
@@ -1321,6 +1353,8 @@ function inspectFrame(now) {
   const ry = insp.base + insp.gy;
   const rx = clamp(insp.gx + exC * EX_RX, -60, 72);
   card.style.transform = cardTransform(rx, ry, exC, insp.gy * Math.min(exC, 1) * 1.5);
+  card.style.setProperty('--nx', clamp(insp.gy / TILT_Y, -1.2, 1.2).toFixed(3));
+  card.style.setProperty('--ny', clamp(-insp.gx / TILT_X, -1.2, 1.2).toFixed(3));
   slabLight(card, rx, ry);
   // 高光：随角度扫过卡面，翻转越快越亮
   const spin = Math.min(1, Math.abs(insp.baseV) / 500);
@@ -1372,6 +1406,9 @@ function measure() {
 
 function paint() {
   const norm = ((pos % N) + N) % N;
+  // 滑动中：中间那张的动态光层先收起（每帧都在改尺寸，重画很贵），停稳后淡入
+  const moving = dragging || gliding || Math.abs(vel) > 0.02 || morph !== morphTarget;
+  if (moving !== paint.moving) { paint.moving = moving; root.classList.toggle('hall-moving', moving); }
   for (let i = 0; i < N; i++) {
     let d = (((i - norm) % N) + N) % N;
     if (d > N / 2) d -= N;
@@ -1405,6 +1442,13 @@ function paint() {
     st.setProperty('--rad', st.borderRadius);
     st.setProperty('--bw', `${c.lbw.toFixed(2)}px`);
     st.setProperty('--f', f.toFixed(3));
+    // 列表里是轻量版：只有中间那张的光会跟着动（取整到 0.05，没变就不重画），两边的卡光层静止
+    const near = Math.abs(d) < 0.75;
+    if (near !== c.near) { c.near = near; c.el.classList.toggle('near', near); }
+    if (near) {
+      const nx = (Math.round(clamp(d * 0.55 + vel * 0.4, -1, 1) * 20) / 20).toFixed(2);
+      if (nx !== c.nx) { c.nx = nx; st.setProperty('--nx', nx); }
+    }
     c.art.style.filter = `brightness(${lerp(a.bright, s.bright, t).toFixed(3)})`;
     const sheenShift = lerp(-140, 140, clamp(0.5 - d * 1.35 - vel * 0.25));
     c.lsheen = f * 0.8;
@@ -1467,6 +1511,11 @@ export function refresh() {
     const { total } = cardStock(c.def.id);
     c.el.classList.toggle('locked', total === 0);
     c.el.classList.toggle('ready', canFuse(c.def));
+    const signed = total > 0 && cardStock(c.def.id).signed > 0;
+    if (signed !== c.el.classList.contains('sg')) {
+      c.el.classList.toggle('sg', signed);
+      if (signed) writeSign(c.el, true);
+    }
     c.art.style.background = total ? c.def.windowBg : '';
     c.count.textContent = total ? `×${total}` : '';
     c.el.setAttribute('aria-label', total ? `${c.def.name}，${RARITY_CN[c.def.rarity]}，拥有 ${total} 张` : `未收录的${RARITY_CN[c.def.rarity]}卡`);
