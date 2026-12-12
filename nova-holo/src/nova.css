@@ -1005,7 +1005,7 @@ html[data-studio-light='day'] .ins-card.locked .ins-art-bg { background: repeati
 /* ================= 厚卡砖外框（轮盘卡片 + 检视卡片共用） =================
    框宽 --bw，底边更宽 --bb 印编号；框的材质按稀有度：普通哑光石墨黑、稀有镜面银、
    闪卡 / 超稀有 / 秘藏是哑光黑框 + 一圈彩边（金边），彩边包到侧边，侧边镜面反光。 */
-.hall-card, .ins-card { --bb: calc(var(--bw, 0px) * 1.7); --rin: calc(var(--rad, 24px) * 0.42); }
+.hall-card, .ins-card { --bb: calc(var(--bw, 0px) * 3.4); --rin: calc(var(--rad, 24px) * 0.42); }
 .hall-card.r-common, .ins-card.r-common { --metal: linear-gradient(150deg, #34353c, #25262c 55%, #2e2f36); --edge: #222329; --sc: 255, 255, 255; }
 .hall-card.r-rare, .ins-card.r-rare { --sc: 255, 255, 255;
   --metal: linear-gradient(160deg, #c3c8cf, #9aa1aa 35%, #b3b9c1 62%, #8d949d);
@@ -1017,7 +1017,7 @@ html[data-studio-light='day'] .ins-card.locked .ins-art-bg { background: repeati
   --edge: #4a3816; }
 .hall-card.r-holo, .ins-card.r-holo { --rimw: calc(var(--bw, 0px) * 0.2); --rimc: linear-gradient(135deg, #8d93a0, #c9ccd4 50%, #80868f); }
 .hall-card.r-ultra, .ins-card.r-ultra { --rimw: calc(var(--bw, 0px) * 0.2); --rimc: linear-gradient(135deg, #8a6a2a, #e3c27a 45%, #b48a3a 70%, #7a5c22); }
-.hall-card.r-secret, .ins-card.r-secret { --rimw: calc(var(--bw, 0px) * 0.27); --rimc: linear-gradient(135deg, #8d93a0, #c9ccd4 50%, #80868f); }
+.hall-card.r-secret, .ins-card.r-secret { --rimw: calc(var(--bw, 0px) * 0.4); --rimc: linear-gradient(135deg, #8d93a0, #c9ccd4 50%, #80868f); }
 
 /* 框本身：卡片底色就是框的材质，卡画缩进成窗口 */
 .hall-card { background: var(--metal);
@@ -1037,9 +1037,9 @@ html[data-studio-light='day'] .hall-card {
 /* 框上的细节：顶部刻度、底部编号、彩边、光 */
 .sl-ticks { position: absolute; top: calc(var(--bw, 0px) * 0.36); left: 32%; right: 32%; height: calc(var(--bw, 0px) * 0.26); pointer-events: none;
   background: repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 1.5px, transparent 1.5px 4px); opacity: .7; }
-.sl-cap { position: absolute; left: calc(var(--bw, 0px) * 1.2); right: calc(var(--bw, 0px) * 1.2); bottom: 0; height: var(--bb, 0px); pointer-events: none;
+.sl-cap { position: absolute; left: calc(var(--bw, 0px) * 2.4); right: calc(var(--bw, 0px) * 2.4); bottom: 0; height: var(--bb, 0px); pointer-events: none;
   display: flex; justify-content: space-between; align-items: center; white-space: nowrap; overflow: hidden;
-  font: 700 calc(var(--bw, 0px) * 0.56)/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .12em; color: rgba(255,255,255,.8); }
+  font: 700 calc(var(--bw, 0px) * 1.12)/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .12em; color: rgba(255,255,255,.8); }
 .sl-cap i { font-style: normal; }
 .sl-cap i:first-child { color: var(--r-common); }
 .r-rare .sl-cap { color: rgba(20, 24, 34, .72); }
@@ -1126,7 +1126,7 @@ html[data-studio-light='day'] .hall-card {
 .hall-card.r-holo, .ins-card.r-holo { --metal: linear-gradient(150deg, #dcdfe5, #b3b8c2 48%, #d0d3da 72%, #a9aeb8); }
 .hall-card.r-ultra, .ins-card.r-ultra { --metal: linear-gradient(150deg, #d4ad58, #edd492 32%, #b88d3c 62%, #dcbb68 85%, #a87f33); }
 .hall-card.r-secret, .ins-card.r-secret { --metal: linear-gradient(150deg, #23212a, #121117 55%, #1d1b23);
-  --rimw: calc(var(--bw, 0px) * 0.27); --rimc: linear-gradient(135deg, #8a6a2a, #e8cd86 40%, #b48a3a 66%, #f0d89a 82%, #7a5c22); }
+  --rimw: calc(var(--bw, 0px) * 0.4); --rimc: linear-gradient(135deg, #8a6a2a, #e8cd86 40%, #b48a3a 66%, #f0d89a 82%, #7a5c22); }
 .hall-card:is(.r-common, .r-rare, .r-holo, .r-ultra, .r-secret), .ins-card:is(.r-common, .r-rare, .r-holo, .r-ultra, .r-secret) { --edge: #e9e4da; }
 .hall-card.r-secret, .ins-card.r-secret { --edge: #3a3532; }
 .r-holo .sl-rim, .r-ultra .sl-rim { display: none; }
@@ -1146,7 +1146,7 @@ html[data-studio-light='day'] .hall-card {
 }
 .f-card:not(.r-secret) .sl-cap b.foil-text { background-image: linear-gradient(172deg, #8a6420, #5a3e10 55%, #7a5718);
   filter: drop-shadow(0 1px 0 rgba(255, 244, 205, .75)) drop-shadow(0 -0.5px 0 rgba(50, 32, 6, .5)); }
-.f-card .sl-cap { font-size: calc(var(--bw, 0px) * 0.6); }
+.f-card .sl-cap { font-size: calc(var(--bw, 0px) * 1.2); }
 /* 名字栏：印在卡上的不透明名牌，细金线描边 */
 .f-card .ins-plate { border-radius: 10px; background: linear-gradient(180deg, rgba(22, 18, 44, .94), rgba(12, 10, 28, .96));
   box-shadow: inset 0 0 0 1px rgba(232, 205, 134, .38), inset 0 1px 0 rgba(255, 255, 255, .08); padding: 10px 14px; }

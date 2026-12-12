@@ -25,6 +25,8 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
    所有卡同一种形态：一张很薄的卡，印一圈金属外框（底边稍宽，印编号），竖版 2:3。
    材质按稀有度：普通哑光银、稀有蓝银拉丝、闪卡全息边、超稀有烫金边 + 满版暗纹镭射、秘藏黑金边 + 碎钻。 */
 const SLAB_BW = 0.05; // 外框宽度 = 卡宽 × 5%（底边 × 1.7）
+// 展馆里上、左、右三边的框只留一半宽，底边（印编号那条）保持原来的高度：--bb = --bw × 1.7 / SIDE_K
+const SIDE_K = 0.5;
 const CARD_T = 0.012; // 检视时卡的厚度 = 卡宽 × 1.2%：真实但很薄
 const CARD_AR = 1.5; // 高 / 宽 = 3 / 2
 // 卡的外形以卡背原图最外圈的金线为准：圆角半径约为卡宽的 1.9%（四个角接近直角）。轮盘、大图、拆解叠层、卡厚侧边都用它
@@ -257,7 +259,7 @@ function foilBuildMap(card, def, locked) {
   const img = front.querySelector('.ins-art img');
   if (!img || !img.complete || !img.naturalWidth) return; // 图还没解码，下一帧再试
   const bw = parseFloat(card.style.getPropertyValue('--bw')) || 0;
-  const bb = bw * 1.7;
+  const bb = bw * 1.7 / SIDE_K;
   const rad = parseFloat(card.style.getPropertyValue('--rad')) || 24;
   const rin = rad * 0.42;
   const lk = lookOf(def);
@@ -275,7 +277,7 @@ function foilBuildMap(card, def, locked) {
   g.fillStyle = ch(locked ? 0 : body === 'prism' ? 0.9 : lk.frame, lk.rimOnly || !lk.metal ? 0 : 1, 0);
   g.beginPath(); g.roundRect(0, 0, W, H, rad); g.roundRect(bw, bw, W - 2 * bw, H - bw - bb, rin); g.fill('evenodd');
   if (lk.rimOnly) { // 黑金边：只有那一圈金边是金属
-    const rw = bw * 0.27;
+    const rw = bw * 0.4;
     g.strokeStyle = ch(0, 1, 0); g.lineWidth = rw * 2; g.beginPath(); g.roundRect(0, 0, W, H, rad); g.stroke();
   }
   if (!locked) {
@@ -647,7 +649,7 @@ function build() {
       <span class="hc-rarity" title="${RARITY_CN[def.rarity]}">${RCODE[def.rarity]}</span>
       <span class="hc-count"></span>`;
     world.append(el);
-    return { el, def, bwk: bodyDims(def).bw / SLAB_BW, sheen: el.querySelector('.hc-sheen'), count: el.querySelector('.hc-count'), art: el.querySelector('.hc-art') };
+    return { el, def, bwk: bodyDims(def).bw * SIDE_K / SLAB_BW, sheen: el.querySelector('.hc-sheen'), count: el.querySelector('.hc-count'), art: el.querySelector('.hc-art') };
   });
 
   info.innerHTML = `
