@@ -16,6 +16,10 @@ export const DEPTH_RATIO = 0.6;      // 楼进深 = 楼宽 × 0.6
 //            网格内按 floors 等分楼层、按 units 等分户。
 //   window   窗户在单户格子里的位置和大小，比例都是相对单户格子：
 //              w 窗宽比例，h 窗高比例，bottom 窗底距格子底边的距离比例；窗户左右居中
+//   floorWindows  按楼层单独设窗高和窗底距离（比例同 window），键是楼层号（从 2 开始）；
+//            没写的楼层、没写的项用 window 里的默认值。例：floorWindows: { 4: { h: 0.88, bottom: 0.1 } }
+//   frame    窗框粗细（米），不设用 INTERIOR.frame
+//   awningY  一楼雨棚贴墙处离地高度（米），不设（null）则放在一楼格子顶边往下 0.25 米
 //   rooms    指定某户用哪张房间图：键 '楼层-户号'（楼层从 2 开始，户号从左数 1 开始），
 //            值 = 房间图序号（1~8），或 { room: 序号, flip: true/false }
 //            例：rooms: { '3-2': 5, '2-1': { room: 2, flip: true } }
@@ -23,26 +27,44 @@ export const BUILDINGS = [
   { name: '红砖',       facade: 'facade_1.png', floors: 4, units: 4, color: '#9b4b3b',
     grid: { left: 0.0141, right: 0.0136, top: 0.0686, bottom: 0, offsetX: 0, offsetY: 0 },
     window: { w: 0.768, h: 0.7765, bottom: 0.1086 },
+    floorWindows: { 4: { h: 0.884, bottom: 0.1086 } },  // 原图四楼窗比下面高：354px / 每层 400.5px
+    frame: 0.08,
+    awningY: 2.28,   // 招牌下沿（原图店铺玻璃上沿）
     rooms: {} },
   { name: '浅米色瓷砖', facade: 'facade_2.png', floors: 3, units: 2, color: '#d6c6a5',
     grid: { left: 0, right: 0, top: 0, bottom: 0, offsetX: 0, offsetY: 0 },
     window: { w: 0.5, h: 0.6, bottom: 0.12 },
+    floorWindows: {},
+    frame: 0.05,
+    awningY: null,
     rooms: {} },
   { name: '清水混凝土', facade: 'facade_3.png', floors: 5, units: 3, color: '#a4a39f',
     grid: { left: 0, right: 0, top: 0, bottom: 0, offsetX: 0, offsetY: 0 },
     window: { w: 0.5, h: 0.6, bottom: 0.12 },
+    floorWindows: {},
+    frame: 0.05,
+    awningY: null,
     rooms: {} },
   { name: '白色瓷砖',   facade: 'facade_4.png', floors: 4, units: 3, color: '#e6e5df',
     grid: { left: 0, right: 0, top: 0, bottom: 0, offsetX: 0, offsetY: 0 },
     window: { w: 0.5, h: 0.6, bottom: 0.12 },
+    floorWindows: {},
+    frame: 0.05,
+    awningY: null,
     rooms: {} },
   { name: '深色木',     facade: 'facade_5.png', floors: 3, units: 2, color: '#5b4333',
     grid: { left: 0, right: 0, top: 0, bottom: 0, offsetX: 0, offsetY: 0 },
     window: { w: 0.5, h: 0.6, bottom: 0.12 },
+    floorWindows: {},
+    frame: 0.05,
+    awningY: null,
     rooms: {} },
   { name: '暖灰色瓷砖', facade: 'facade_6.png', floors: 4, units: 3, color: '#9b938a',
     grid: { left: 0, right: 0, top: 0, bottom: 0, offsetX: 0, offsetY: 0 },
     window: { w: 0.5, h: 0.6, bottom: 0.12 },
+    floorWindows: {},
+    frame: 0.05,
+    awningY: null,
     rooms: {} },
 ];
 
@@ -60,7 +82,7 @@ export const INTERIOR = {
   tile: 512,         // 房间图在共用纹理里的边长（像素）
   brightness: 1.12,  // 暖光内透：整体提亮
   reflection: 0.14,  // 玻璃反光强度（上浅下透明）
-  frame: 0.05,       // 窗框粗细（米）
+  frame: 0.05,       // 默认窗框粗细（米），每栋楼可用 frame 单独设
 };
 
 // 阳台（二楼及以上每户）

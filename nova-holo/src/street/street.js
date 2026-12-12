@@ -309,12 +309,13 @@ async function main() {
     for (let c = 0; c <= b.units; c++) gridLines.push(gx0 + c * cw, gy0, zg, gx0 + c * cw, gy0 + gh, zg);
 
     const win = b.window;
-    const F = INTERIOR.frame, FZ = 0.035, FD = 0.03;
+    const F = b.frame ?? INTERIOR.frame, FZ = 0.035, FD = 0.03;
     for (let r = 1; r < b.floors; r++) {
       for (let c = 0; c < b.units; c++) {
         const x = gx0 + (c + 0.5) * cw;
-        const ww = win.w * cw, wh = win.h * rh;
-        const wy0 = gy0 + r * rh + win.bottom * rh;
+        const fw = (b.floorWindows && b.floorWindows[r + 1]) || {};   // 该楼层单独设的窗高 / 窗底
+        const ww = win.w * cw, wh = (fw.h ?? win.h) * rh;
+        const wy0 = gy0 + r * rh + (fw.bottom ?? win.bottom) * rh;
         const wcy = wy0 + wh / 2;
 
         // 房间图：固定种子随机，避开左边和下面的邻居；配置里可指定
@@ -379,7 +380,7 @@ async function main() {
     for (let k = 1; k < nZ; k++) { post(xl, zf - k * (zf - zb) / nZ); post(xr, zf - k * (zf - zb) / nZ); }
 
     // 一楼雨棚：店铺上方，宽 85%，外凸 1.2 米，向下倾斜
-    awnings.push({ x: cx, yTop: gy0 + rh - 0.25, w: W * AWNING.widthRatio });
+    awnings.push({ x: cx, yTop: b.awningY ?? (gy0 + rh - 0.25), w: W * AWNING.widthRatio });
 
     // 屋顶视线角（给远景定位：远景底边藏在最低的屋顶后面）
     const ang = Math.atan2(CAMERA.height - H, CAMERA.distance + D);
