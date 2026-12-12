@@ -1015,7 +1015,7 @@ function openInspect(i) {
     foilClearMap();
   }
   card.querySelector('.ins-back').innerHTML = faceBack(def, total);
-  if (signed) writeSign(card.querySelector('.ins-front')); // 签名在大图里重新一笔一笔写一遍
+  if (signed) writeSign(card.querySelector('.ins-front'), true); // 签名直接是写好的样子：和轮盘里那张一模一样，起飞时不会先消失再重写
   if (foil.glx) backCanvas(card); // 卡背的光油 / 光栅画布
   card.querySelector('.ins-layers').innerHTML = layersHtml(def, total, signed);
   if (signed) writeSign(card.querySelector('.ins-layers'), true); // 分层里的签名直接是写好的样子

@@ -250,7 +250,9 @@
     inset 4px 4px 6px rgba(0, 0, 0, .25); }
 .cs.locked :is(.cs-holo, .cs-prism, .cs-dust, .cs-sign, .cs-depth) { display: none; }
 .hall-card.cs .cs-sign { bottom: calc(var(--bb, 0px) + 9%); width: 56%; }
-.ins-card.cs .cs-sign { bottom: calc(var(--bb, 0px) + 21%); }
+/* 大图里签名比轮盘里高一点、窄一点（给名字栏让位）。位置和宽度跟着飞行进度 --pv 从轮盘的值平滑过渡过来：
+   起飞第一帧和轮盘里那张完全重合，放大到位时才是大图的位置；退出时反过来，落回轮盘那一帧不会跳。拆解叠层里的签名层用同一条规则（拆开时 --pv = 1）。 */
+.ins-card.cs .cs-sign { bottom: calc(var(--bb, 0px) + 9% + 12% * var(--pv, 1)); width: calc(56% - 12% * var(--pv, 1)); }
 .ins-card.cs .cs-depth { opacity: var(--pv, 1); }
 .ins-card.cs .ins-plate { z-index: 3; }
 .ins-card .ins-gl { z-index: 8; }
