@@ -9,6 +9,8 @@
   2. 调色：右侧暗面（深蓝、高饱和、偏暗）→ 提亮、去饱和成中性阴影灰；白瓷砖楼整栋去蓝；
      便利店绿色条纹 → 橙色，淡紫条 → 暖米色（品牌化的配色去掉，招牌字由页面代码写）。
   3. 拆出「灯光层」：暖色高亮的窗户和店面单独存一张，页面上让它慢慢呼吸。
+  3b. 楼的透视校正：量出两面墙的水平线斜率，以前墙角为轴左右分别竖向错切到 ±0.5（2:1 等距）。
+  3c. 暗面提亮：右侧暗面提到左侧亮面亮度的约 60%（增益 + 偏蓝紫的抬底），亮窗户不动。
   4. 天际线：底部雾里那条硬横线以下做成渐隐透明，顶部记录天空颜色给页面接续渐变。
 """
 import json
@@ -155,6 +157,118 @@ def lights(rgb, a, no_orange=False):
     return col, np.clip(m * 1.1, 0, 1)
 
 
+# ---------- 3. 楼的透视校正 ----------
+def _sharp(weight, coord, nb):
+    # 线性分箱（权重按小数部分分给相邻两格）：直接四舍五入在斜率 0.5 这类整比值上会「对齐成格」，假装特别锐，量出来全是 0.5
+    c = np.clip(np.asarray(coord, dtype=np.float64), 0, nb - 2)
+    i0 = np.floor(c).astype(int); fr = c - i0
+    h = np.bincount(i0.ravel(), weights=(weight * (1 - fr)).ravel(), minlength=nb) + np.bincount((i0 + 1).ravel(), weights=(weight * fr).ravel(), minlength=nb)
+    return (h ** 2).sum()
+
+
+def measure_geom(rgb, a):
+    """量一栋楼：竖线倾斜 kx、前墙角 xc、左右两面墙的水平线斜率 sL / sR。
+    用「投影锐度」：把边缘强度沿候选方向投影，方向对了，窗台、砖缝、屋檐这些平行线会叠成尖峰。"""
+    f = 600 / a.shape[1]                                   # 缩到 600 宽来量，斜率与缩放无关
+    small = lambda x: ndimage.zoom(x, f, order=1)
+    L = small(rgb @ np.array([0.2126, 0.7152, 0.0722])); al = small(a)
+    H, W = L.shape
+    Ls = ndimage.gaussian_filter(L, 0.8)
+    gx, gy = ndimage.sobel(Ls, 1), ndimage.sobel(Ls, 0)
+    lab, n = ndimage.label(al > 0.5)                       # 只看楼本身（最大的一块），边上零星的噪点不算
+    if n > 1:
+        al = al * (lab == 1 + int(np.argmax(ndimage.sum(np.ones_like(al), lab, range(1, n + 1)))))
+    inside = ndimage.binary_erosion(al > 0.9, iterations=3)
+    yy, xx = np.mgrid[0:H, 0:W]
+    wx = np.abs(gx) * inside
+    ks = np.linspace(-0.1, 0.1, 201)
+    kx = float(ks[int(np.argmax([_sharp(wx, xx - k * (yy - H / 2) + W, 3 * W) for k in ks]))])
+    xs = np.round(xx - kx * (yy - H / 2)).astype(int)
+    # 前墙角：先由屋顶轮廓估（左右两端 + 最高点 → 菱形的前角），再在附近找「左亮右暗」最强的竖边
+    top = np.where((al > 0.5).any(0), np.argmax(al > 0.5, 0), H)
+    cols = np.nonzero(al.max(0) > 0.5)[0]
+    xb = int(np.argmin(np.where(np.arange(W) >= cols.min(), top, H)))
+    xg = cols.min() + cols.max() - xb
+    drop = np.clip(-gx, 0, None) * inside
+    col = np.bincount(np.clip(xs, 0, W - 1).ravel(), weights=drop.ravel(), minlength=W)
+    col = ndimage.uniform_filter1d(col, 3) + ndimage.uniform_filter1d(col, 11)   # 圆角的墙角明暗过渡宽，也要认得出
+    col = col * np.exp(-((np.arange(W) - xg) / (0.1 * W)) ** 2)                  # 离轮廓估计越远越不可信
+    xc = int(np.argmax(col))
+    wy = np.abs(gy) * inside
+    out = {}
+    # 上、中、下三段分别量，取中位数：某一段里的砖缝、雨棚、玻璃里面的货架不会把整面墙带偏
+    ys = np.nonzero(inside.any(1))[0]
+    bands = [(yy >= ys.min() + (ys.max() - ys.min()) * b / 3) & (yy < ys.min() + (ys.max() - ys.min()) * (b + 1) / 3) for b in range(3)]
+    for side, rng in (('L', np.linspace(0.28, 0.66, 77)), ('R', np.linspace(-0.66, -0.28, 77))):
+        m = (xs < xc - 3) if side == 'L' else (xs > xc + 3)
+        per = [float(rng[int(np.argmax([_sharp(wy * m * bd, yy - s * (xx - xc) + 2 * H, 5 * H) for s in rng]))]) for bd in bands]
+        out[side] = float(np.median(per))
+        out[side + 'bands'] = per
+    return {'kx': kx, 'xc': xc / f, 'sL': out['L'], 'sR': out['R'], 'bandsL': out['Lbands'], 'bandsR': out['Rbands']}
+
+
+ISO = 0.5     # 2:1 等距：墙面水平线斜率 ±0.5（约 26.57°）
+
+
+def warp_building(rgb, a, g):
+    """以前墙角为轴，左右两半分别竖向错切（skewY），把两面墙的斜率对到 ±0.5；竖线本来就竖直（|kx| 很小）时不动 x。
+    两半在墙角那条竖线上位移都是 0，接缝不会裂开。返回新图、新 alpha、上方补的高度 pad。"""
+    H, W = a.shape
+    xc = g['xc']
+    dL, dR = ISO - g['sL'], -ISO - g['sR']
+    kx = g['kx'] if abs(g['kx']) > 0.004 else 0.0
+    shift = lambda x: np.where(x < xc, dL, dR) * (x - xc)          # 输出 y = 原 y + shift(x)
+    pad_top = int(np.ceil(max(0, -shift(np.array([0.0, W - 1.0])).min()))) + 2
+    pad_bot = int(np.ceil(max(0, shift(np.array([0.0, W - 1.0])).max()))) + 2
+    H2 = H + pad_top + pad_bot
+    yy, xx = np.mgrid[0:H2, 0:W].astype(np.float64)
+    y0 = yy - pad_top - shift(xx)
+    x0 = xx + kx * (y0 - H / 2)
+    pm = np.dstack([rgb * a[..., None], a])                         # 预乘后插值，边缘不发白发黑
+    o = np.stack([ndimage.map_coordinates(pm[..., k], [y0, x0], order=1, mode='constant', cval=0) for k in range(4)], -1)
+    a2 = np.clip(o[..., 3], 0, 1)
+    rgb2 = np.where(a2[..., None] > 1e-4, o[..., :3] / np.maximum(a2, 1e-4)[..., None], 0)
+    return np.clip(rgb2, 0, 1), a2, pad_top
+
+
+# ---------- 5. 暗面提亮 ----------
+def lift_dark_face(rgb, a, xc, lit_a, ratio=0.6):
+    """右侧暗面提到左侧亮面亮度的约 60%，保留偏蓝紫的冷色；亮面、亮着的窗户不动。
+    几何：校正后两面墙斜率正好 ±0.5；屋顶前角 yF 在前墙角那条竖线上，从上往下第一段连续的「左亮右暗」竖边的起点。"""
+    H, W = a.shape
+    L = rgb @ np.array([0.2126, 0.7152, 0.0722])
+    xi = int(round(xc))
+    d = ndimage.gaussian_filter1d((L[:, max(xi - 6, 0):xi - 1].mean(1) - L[:, xi + 2:xi + 7].mean(1)) * (a[:, xi] > 0.9), 2)
+    lower = d[int(H * 0.4):]
+    on = d > 0.35 * np.median(lower[lower > 0]) if (lower > 0).any() else d > 0.05
+    run = ndimage.uniform_filter1d(on.astype(float), 25) > 0.8
+    yF = int(np.argmax(run)) - 12
+    yy, xx = np.mgrid[0:H, 0:W]
+    right = (xx > xc + 1) & (yy > yF - ISO * (xx - xc) + 3)
+    left = (xx < xc - 1) & (yy > yF - ISO * (xc - xx) + 3)
+    solid = a > 0.9
+    keep = np.clip(ndimage.maximum_filter(lit_a, 5) * 1.6, 0, 1)    # 亮窗户和它周围一圈不动
+    bright = smooth(0.42, 0.62, L)
+    calc = lambda m: m & solid & (keep < 0.1)
+    # 比墙面材质本身的亮度：取 80 分位（平均值会被没亮灯的深色窗洞、窗框拉低，和眼睛看到的「墙有多亮」对不上）
+    mL, mR = np.percentile(L[calc(left)], 80), np.percentile(L[calc(right) & (bright < 0.1)], 80)
+    target = ratio * mL
+    info = {'yF': yF, 'p80L': float(mL), 'p80R': float(mR)}
+    if mR >= target * 0.97:
+        return rgb, {**info, 'gain': 1.0}
+    g = float(np.clip(np.sqrt(target / mR), 1.0, 2.2))              # 一半靠增益（砖缝、窗框的明暗对比跟着放大，看得清）
+    b = target - g * mR                                             # 一半靠抬底
+    cool = np.array([0.94, 0.95, 1.12])                             # 偏蓝紫的冷色
+    w = ndimage.gaussian_filter(right.astype(float), 0.8) * (1 - keep) * (1 - bright)
+    lifted = np.clip(rgb * g + b * cool, 0, 1)
+    out = rgb + w[..., None] * (lifted - rgb)
+    L2 = out @ np.array([0.2126, 0.7152, 0.0722])
+    if os.environ.get('TOWN_DEBUG'):
+        dbg = np.dstack([rgb, np.ones_like(L)]); dbg[..., 0] = np.where(right, 1, dbg[..., 0]); dbg[..., 1] = np.where(left, 1, dbg[..., 1])
+        Image.fromarray((np.clip(dbg * 0.5 + np.dstack([rgb, np.ones_like(L)]) * 0.5, 0, 1) * 255).astype(np.uint8)).save(os.environ['TOWN_DEBUG'] + '/mask.png')
+    return out, {**info, 'gain': g, 'lift': float(b), 'p80R_after': float(np.percentile(L2[calc(right) & (bright < 0.1)], 80))}
+
+
 # ---------- 输出 ----------
 def save_rgba(name, rgb, a, w_out, bbox):
     y0, y1, x0, x1 = bbox
@@ -185,6 +299,29 @@ def foot(a, bbox):
             'fx0': float(xl.min() / (x1 - x0)), 'fx1': float((xl.max() + 1) / (x1 - x0))}
 
 
+# 道具真正落地的点：在图底部一小段里找占地的左、右、前三个角（树池 / 灯座 / 售货机底座 / 车架 / 池沿），
+# 左右两角的中点就是占地中心。图片底边是「最前面那个角」，不是落地中心，直接拿它当锚点道具会看起来浮着
+GROUND_BAND = {'tree': 0.12, 'lamp': 0.05, 'vending': 0.15, 'bikes': 0.3, 'fountain': 0.5}
+
+
+def prop_ground(name):
+    im = Image.open(os.path.join(OUT, name + '.webp'))
+    op = np.asarray(im)[..., 3] > 127
+    h, w = op.shape
+    yb = np.nonzero(op.any(1))[0].max()
+    y0 = int(yb - GROUND_BAND[name] * h)
+    sub = op[y0:yb + 1]
+    cols = np.nonzero(sub.any(0))[0]
+    xl, xr = int(cols.min()), int(cols.max())
+    low = lambda x: y0 + np.nonzero(sub[:, x])[0].max()
+    yl = float(np.mean([low(x) for x in range(xl, xl + 3)]))
+    yr = float(np.mean([low(x) for x in range(xr - 2, xr + 1)]))
+    xf = float(np.nonzero(op[yb])[0].mean())
+    gx, gy = (xl + xr + 1) / 2, (yl + yr) / 2 + 0.5
+    f = lambda x, y: [round(x / w, 5), round(y / h, 5)]
+    return {'gx': round(gx / w, 5), 'gy': round(gy / h, 5), 'fp': [f(xl + 0.5, yl + 0.5), f(xf + 0.5, yb + 1), f(xr + 0.5, yr + 0.5)]}
+
+
 ONLY = set(sys.argv[1:])  # 可只处理指定的几张：python3 scripts/build-town.py conbini tree
 mp = os.path.join(OUT, 'town-meta.json')
 meta = json.load(open(mp)) if ONLY and os.path.exists(mp) else {}
@@ -200,9 +337,27 @@ for name in BUILDINGS + PROPS:
     if name in BUILDINGS or name in ('lamp', 'vending', 'bikes', 'tree', 'fountain'):
         c = fix_navy(c, a, 0.75 if name in ('tree', 'fountain', 'bikes') else 1.0)
     c[a == 0] = 0
-    bb = bbox_of(a)
+    warp = None
+    if name in BUILDINGS:
+        bb0 = bbox_of(a)
+        geo = measure_geom(c, a)
+        c, a, pad = warp_building(c, a, geo)
+        bb = bbox_of(a)
+        sc0, sc = OUT_W[name] / (bb0[3] - bb0[2]), OUT_W[name] / (bb[3] - bb[2])
+        # 页面上按「校正前的裁切图」写的坐标（便利店招牌），换到新图：
+        #   x' = k·x + bx，y' = k·y + by + ds·k·(x − xc0)，ds 看点在墙角哪一侧
+        warp = {'k': round(sc / sc0, 6), 'bx': round(sc * (bb0[2] - bb[2]), 3), 'by': round(sc * (bb0[0] + pad - bb[0]), 3),
+                'xc0': round((geo['xc'] - bb0[2]) * sc0, 3), 'xc': round((geo['xc'] - bb[2]) * sc, 3),
+                'dsL': round(ISO - geo['sL'], 4), 'dsR': round(-ISO - geo['sR'], 4), 'measured': {k: (round(v, 4) if isinstance(v, float) else [round(x, 3) for x in v]) for k, v in geo.items()}}
+        _, la0 = lights(c, a, no_orange=name.startswith('conbini'))
+        c, lift = lift_dark_face(c, a, geo['xc'], la0)
+        warp['lift'] = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in lift.items()}
+    else:
+        bb = bbox_of(a)
     im = save_rgba(name, c, a, OUT_W[name], bb)
     info = {'w': im.width, 'h': im.height, **foot(a, bb)}
+    if warp:
+        info['warp'] = warp
     if name in BUILDINGS:
         lc, la = lights(c, a, no_orange=name.startswith('conbini'))
         if la.max() > 0.05:
@@ -214,6 +369,8 @@ for name in BUILDINGS + PROPS:
         from PIL import ImageFilter
         lo = lo.convert('RGBa').filter(ImageFilter.GaussianBlur(1.1)).resize((130, round(lo.height * 130 / lo.width)), Image.LANCZOS).convert('RGBA')
         lo.save(os.path.join(OUT, 'bikes.lo.webp'), 'WEBP', quality=90, method=6)
+    if name in PROPS:
+        info.update(prop_ground(name))
     meta[name] = info
     print(name, info, file=sys.stderr)
 

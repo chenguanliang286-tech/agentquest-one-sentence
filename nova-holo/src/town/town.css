@@ -45,7 +45,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fog); 
 .tw-bld.sel { filter: brightness(1.13) saturate(1.05) drop-shadow(0 0 6px rgba(255, 214, 150, 0.85)) drop-shadow(0 0 22px rgba(255, 200, 130, 0.35)); }
 
 /* 行道树：树冠轻轻摇（底部不动） */
-.tw-sway > img { transform-origin: 52% 96%; animation: tw-sway var(--dur, 6s) ease-in-out var(--delay, 0s) infinite alternate; }
+.tw-sway > img { transform-origin: 52% 92%; animation: tw-sway var(--dur, 6s) ease-in-out var(--delay, 0s) infinite alternate; }
 @keyframes tw-sway { from { transform: skewX(-0.9deg) rotate(-0.25deg); } to { transform: skewX(0.9deg) rotate(0.25deg); } }
 
 /* 路灯光晕：小而亮的暖芯 + 大而淡的外晕；每盏灯节奏不同 */

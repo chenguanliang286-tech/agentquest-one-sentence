@@ -25,15 +25,17 @@ const SHOPS = {
   flower: { name: '小满花坊', kind: '花店', floors: 4, res: ['Prismix'] },
   conbini: { name: 'ほしマート', kind: '便利店', floors: 1, res: ['Blaze'] },
 };
+// 2×2 地块。hidden = 被前排的楼挡住大半（白瓷砖楼、花店后面），不画也不能点，只当普通街区地面
 // 2×2 地块。高的放后排（i+j 小），1 层便利店在路口最前；三栋同款 4 层楼分在三个街区，互不相邻
 // 地图最后两条边会渐隐进雾里，所以地块离开那两条边至少两格
 const LOTS = [
   { i: 4, j: 2, b: 'concrete_cafe' }, { i: 2, j: 4, b: 'cake_tower' }, { i: 4, j: 4, b: 'dessert' },
   { i: 10, j: 2, b: 'conbini_tower' }, { i: 10, j: 4, b: 'bookshop' }, { i: 12, j: 2 }, { i: 12, j: 4 },
-  { i: 2, j: 10 }, { i: 4, j: 10, b: 'whitetile_flower' }, { i: 4, j: 12 }, { i: 2, j: 12 }, { i: 4, j: 14, b: 'flower' },
+  { i: 2, j: 10, hidden: true }, { i: 4, j: 10, b: 'whitetile_flower' }, { i: 4, j: 12, hidden: true }, { i: 2, j: 12, hidden: true },
+  { i: 4, j: 14, b: 'flower' },
   { i: 10, j: 10, b: 'conbini' },
 ];
-const FOUNTAIN_AT = { i: 14, j: 14 };
+const FOUNTAIN_AT = { i: 13.3, j: 13.3 };   // 喷泉池的圆心（落地中心）
 
 // 道具尺寸（世界单位，宽）
 const PROP_W = { tree: 104, lamp: 34, vending: 40, bikes: 96, fountain: 210 };
@@ -53,17 +55,20 @@ const POP_ZOOM = 0.035;         // 楼和道具比地面多放大的指数：放
 function streetProps() {
   const out = [];
   const lines = [
-    { fixed: 'j', v: 6.8, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 0 },
-    { fixed: 'j', v: 9.2, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 1 },
-    { fixed: 'i', v: 6.8, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 1 },
-    { fixed: 'i', v: 9.2, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 0 },
+    // i = 10.6 / 11.8 / 16.3：这几棵树和灯挪开，让出 (12,4) 地块正前方，不压在地块上
+    { fixed: 'j', side: -1, along: [1.5, 3.5, 10.6, 11.8, 16.3], first: 0 },
+    { fixed: 'j', side: +1, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 1 },
+    { fixed: 'i', side: -1, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 1 },
+    { fixed: 'i', side: +1, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 0 },
   ];
+  // 坐标是道具的落地中心：树池（半边约 0.2 格）整个落在人行道上、离路缘石留一点缝；灯杆贴着路缘
+  const V = { tree: { '-1': 6.72, '1': 9.28 }, lamp: { '-1': 6.82, '1': 9.18 } };
   for (const L of lines) L.along.forEach((a, k) => {
-    const kind = (k + L.first) % 2 ? 'lamp' : 'tree';
-    out.push(L.fixed === 'j' ? { kind, i: a, j: L.v } : { kind, i: L.v, j: a });
+    const kind = (k + L.first) % 2 ? 'lamp' : 'tree', v = V[kind][L.side];
+    out.push(L.fixed === 'j' ? { kind, i: a, j: v } : { kind, i: v, j: a });
   });
-  out.push({ kind: 'bikes', i: 12.55, j: 10.6 });             // 便利店旁的自行车架
-  out.push({ kind: 'vending', i: 6.22, j: 10.55, flip: true }); // 贴着白瓷砖楼的右墙
+  out.push({ kind: 'bikes', i: 12.4, j: 10.45 });              // 便利店右墙外的自行车架
+  out.push({ kind: 'vending', i: 6.05, j: 10.3, flip: true });  // 背面贴着白瓷砖楼的右墙（墙在 i = 5.92）
   return out;
 }
 
@@ -272,7 +277,7 @@ function drawGround(props) {
 
   // 7) 地块：已解锁的画地基和接地阴影；未解锁的画成空地 + 淡淡的「可解锁」
   for (const lot of LOTS) {
-    if (!lot.b) {
+    if (!lot.b && !lot.hidden) {
       const path = () => { g.beginPath(); g.rect(lot.i + 0.08, lot.j + 0.08, 1.84, 1.84); };
       paint(path, asphalt, 'rgb(190,176,160)', 'rgba(70,60,52,.25)');
       g.save();
@@ -407,7 +412,17 @@ function bldGeom(lot) {
     i0: lot.i + 1 - K, i1: lot.i + 1 + K, j0: lot.j + 1 - K, j1: lot.j + 1 + K };
 }
 const propH = (kind) => PROP_W[kind] * META[kind].h / META[kind].w;
-const FOUNTAIN_R = 1.0;   // 喷泉池在网格里的半径
+// 道具的占地四角（网格坐标）：素材里量出来的左、前、右三个落地角 + 推出来的后角，围绕落地中心 (p.i, p.j)
+function propFoot(p) {
+  const m = META[p.kind], W = PROP_W[p.kind], H = W * m.h / m.w, sx = p.flip ? -1 : 1;
+  const [Lc, Fc, Rc] = m.fp, Bc = [Lc[0] + Rc[0] - Fc[0], Lc[1] + Rc[1] - Fc[1]];
+  return [Lc, Fc, Rc, Bc].map(([fx, fy]) => {
+    const dx = (fx - m.gx) * W * sx, dy = (fy - m.gy) * H;
+    return [p.i + (dx / HX + dy / HY) / 2, p.j + (dy / HY - dx / HX) / 2];
+  });
+}
+const scaleFoot = (pts, k, ci, cj) => pts.map(([i, j]) => [ci + (i - ci) * k, cj + (j - cj) * k]);
+const FOUNTAIN_R = 1.08;  // 喷泉池在网格里的半径（按素材池沿量的）
 
 function drawShadows(g, R, props) {
   // 先画所有投影（同一张图上叠，互相重叠的地方不会黑成一块：用两遍、每遍都不太深）
@@ -415,24 +430,24 @@ function drawShadows(g, R, props) {
     const q = bldGeom(lot);
     prismShadow(g, R, rect(q.i0, q.j0, q.i1, q.j1), q.wallH, { a1: 0.46, a2: 0.28, b1: 22, b2: 9 });
   }
-  const fi = FOUNTAIN_AT.i - FOUNTAIN_R / Math.SQRT2, fj = FOUNTAIN_AT.j - FOUNTAIN_R / Math.SQRT2;
-  for (const p of [...props, { kind: 'fountain' }]) {
-    const H = propH(p.kind);
+  const fi = FOUNTAIN_AT.i, fj = FOUNTAIN_AT.j;
+  for (const p of [...props, { kind: 'fountain', i: fi, j: fj }]) {
+    const H = propH(p.kind), foot = propFoot(p);
     if (p.kind === 'tree') {
       const L = H * 0.6 * SHADOW_K, ci = p.i + SHADOW_DIR[0] * L, cj = p.j + SHADOW_DIR[1] * L;
       soft(g, R, gridPath(g, gridEllipse(g, ci, cj, 0.36, 0.36)), `rgba(${SHADOW_COL},.40)`, 10);       // 树冠
       soft(g, R, gridPath(g, hull([[p.i - 0.03, p.j], [p.i + 0.03, p.j], [ci - 0.03, cj + 0.2], [ci + 0.03, cj + 0.2]])), `rgba(${SHADOW_COL},.30)`, 3); // 树干
-      prismShadow(g, R, rect(p.i - 0.2, p.j - 0.2, p.i + 0.2, p.j + 0.2), 18, { a1: 0.3, a2: 0.2, b1: 5, b2: 2 });     // 树池护栏
+      prismShadow(g, R, foot, 22, { a1: 0.34, a2: 0.24, b1: 5, b2: 2 });                                  // 树池护栏
     } else if (p.kind === 'lamp') {
       const L = H * 0.74 * SHADOW_K, ei = p.i + SHADOW_DIR[0] * L, ej = p.j + SHADOW_DIR[1] * L;
-      soft(g, R, gridPath(g, hull([[p.i - 0.025, p.j - 0.025], [p.i + 0.025, p.j + 0.025], [ei - 0.025, ej - 0.025], [ei + 0.025, ej + 0.025]])), `rgba(${SHADOW_COL},.36)`, 3);
-      soft(g, R, gridPath(g, gridEllipse(g, ei + 0.08, ej, 0.1, 0.07)), `rgba(${SHADOW_COL},.30)`, 4);  // 灯头
+      soft(g, R, gridPath(g, hull([[p.i - 0.025, p.j - 0.025], [p.i + 0.025, p.j + 0.025], [ei - 0.025, ej - 0.025], [ei + 0.025, ej + 0.025]])), `rgba(${SHADOW_COL},.40)`, 3);
+      soft(g, R, gridPath(g, gridEllipse(g, ei + 0.08, ej, 0.1, 0.07)), `rgba(${SHADOW_COL},.32)`, 4);  // 灯头
     } else if (p.kind === 'vending') {
-      prismShadow(g, R, rect(p.i - 0.18, p.j - 0.42, p.i, p.j), H - 20, { a1: 0.44, a2: 0.28, b1: 10, b2: 4 });
+      prismShadow(g, R, foot, H - 18, { a1: 0.46, a2: 0.3, b1: 10, b2: 4 });
     } else if (p.kind === 'bikes') {
-      soft(g, R, gridPath(g, gridEllipse(g, p.i - 0.1, p.j - 0.15, 0.28, 0.55)), `rgba(${SHADOW_COL},.34)`, 9);
+      prismShadow(g, R, scaleFoot(foot, 0.85, p.i, p.j), 46, { a1: 0.32, a2: 0.22, b1: 9, b2: 4 });
     } else if (p.kind === 'fountain') {
-      prismShadow(g, R, gridEllipse(g, fi, fj, FOUNTAIN_R * 0.95, FOUNTAIN_R * 0.95), 46, { a1: 0.4, a2: 0.26, b1: 14, b2: 6 });
+      prismShadow(g, R, gridEllipse(g, fi, fj, FOUNTAIN_R * 0.96, FOUNTAIN_R * 0.96), 46, { a1: 0.42, a2: 0.28, b1: 14, b2: 6 });
       soft(g, R, gridPath(g, gridEllipse(g, fi + SHADOW_DIR[0] * 0.75, fj + SHADOW_DIR[1] * 0.75, 0.16, 0.16)), `rgba(${SHADOW_COL},.3)`, 8); // 中间的喷泉柱
     }
   }
@@ -441,13 +456,21 @@ function drawShadows(g, R, props) {
     const q = bldGeom(lot), e = 0.05;
     contact(g, R, rect(q.i0 - e, q.j0 - e, q.i1 + e, q.j1 + e), 0.8, 4);
   }
+  // 道具：贴着占地轮廓一圈很深、很窄的接触阴影（先一层略宽的柔边，再一层很窄的深色）
   for (const p of props) {
-    if (p.kind === 'tree') contact(g, R, rect(p.i - 0.24, p.j - 0.24, p.i + 0.24, p.j + 0.24), 0.5, 3);
-    else if (p.kind === 'lamp') contact(g, R, gridEllipse(g, p.i, p.j, 0.07, 0.07), 0.7, 2);
-    else if (p.kind === 'vending') contact(g, R, rect(p.i - 0.21, p.j - 0.45, p.i + 0.03, p.j + 0.03), 0.75, 2.5);
-    else if (p.kind === 'bikes') contact(g, R, gridEllipse(g, p.i - 0.12, p.j - 0.12, 0.2, 0.5), 0.45, 3);
+    const foot = propFoot(p);
+    if (p.kind === 'lamp') {
+      contact(g, R, gridEllipse(g, p.i, p.j, 0.08, 0.08), 0.55, 4); contact(g, R, gridEllipse(g, p.i, p.j, 0.045, 0.045), 0.9, 1.5);
+    } else if (p.kind === 'bikes') {   // 车架：轮子着地的两条线 + 整体淡淡一层
+      contact(g, R, scaleFoot(foot, 0.95, p.i, p.j), 0.38, 5);
+      contact(g, R, scaleFoot(foot, 0.9, p.i, p.j), 0.55, 1.6);
+    } else {
+      contact(g, R, scaleFoot(foot, 1.12, p.i, p.j), 0.55, 4);
+      contact(g, R, scaleFoot(foot, 1.03, p.i, p.j), 0.92, 1.5);
+    }
   }
-  contact(g, R, gridEllipse(g, fi, fj, FOUNTAIN_R * 1.03, FOUNTAIN_R * 1.03, 40), 0.6, 4);
+  contact(g, R, gridEllipse(g, fi, fj, FOUNTAIN_R * 1.08, FOUNTAIN_R * 1.08, 48), 0.55, 5);
+  contact(g, R, gridEllipse(g, fi, fj, FOUNTAIN_R * 1.0, FOUNTAIN_R * 1.0, 48), 0.9, 1.6);
 }
 
 // =====================================================================
@@ -509,9 +532,9 @@ function drawGroundLights(g, R, props) {
       g.restore();
     }
   }
-  // 自动售货机：正面朝 +j（屏幕左下），面前一小块冷白光
+  // 自动售货机：正面（有饮料的那面）朝 +i，面前一小块冷白光
   for (const p of props) if (p.kind === 'vending') {
-    const ci = p.i - 0.09, cj = p.j + 0.26;
+    const ci = p.i + 0.36, cj = p.j;
     g.save(); g.setTransform(HX * R, HY * R, -HX * R, HY * R, -GX0 * R, 0);
     const rg = g.createRadialGradient(ci, cj, 0, ci, cj, 0.42);
     rg.addColorStop(0, 'rgba(206,230,255,.30)'); rg.addColorStop(0.5, 'rgba(190,220,255,.12)'); rg.addColorStop(1, 'rgba(180,214,255,0)');
@@ -619,12 +642,12 @@ function placeProps(props) {
   for (const p of props) {
     const m = META[p.kind], W = PROP_W[p.kind], H = W * m.h / m.w;
     const c = P(p.i, p.j);
-    const ax = p.flip ? 1 - m.ax : m.ax;
-    const r = p.kind === 'fountain' ? 0.9 : p.kind === 'bikes' ? 0.42 : p.kind === 'tree' ? 0.22 : 0.12;
+    const gx = p.flip ? 1 - m.gx : m.gx;               // 落地中心对准 (p.i, p.j)，不是图片底边
+    const foot = propFoot(p), is = foot.map((q) => q[0]), js = foot.map((q) => q[1]);
     const o = makeObj({
-      src: IMG[p.kind], left: c.x - ax * W, top: c.y - m.ay * H, w: W, h: H,
+      src: IMG[p.kind], left: c.x - gx * W, top: c.y - m.gy * H, w: W, h: H,
       cls: `tw-prop tw-${p.kind}${p.flip ? ' tw-flip' : ''}${p.kind === 'tree' ? ' tw-sway' : ''}`,
-      fp: { i0: p.i - r, i1: p.i + r, j0: p.j - r, j1: p.j + r },
+      fp: { i0: Math.min(...is), i1: Math.max(...is), j0: Math.min(...js), j1: Math.max(...js) },
       bx: c.x, by: c.y, lean: LEAN_PER_FLOOR * PROP_FLOORS[p.kind],
     });
     o.kind = p.kind;
@@ -723,9 +746,13 @@ function signedConbini(name) {
   base.getContext('2d').drawImage(src, 0, 0);
   const sign = document.createElement('canvas'); sign.width = src.width; sign.height = src.height;
   const g = sign.getContext('2d');
+  // 招牌坐标是按透视校正前的图量的；素材校正时左右两面墙各自竖向错切过（town-meta 里的 warp），这里跟着换算：
+  //   x' = k·x + bx，y' = k·y + by + ds·k·(x − xc0)
+  const wp = META[name].warp || { k: 1, bx: 0, by: 0, xc0: 0, dsL: 0, dsR: 0 };
   for (const s of SIGNS[name]) {
     g.save();
-    g.setTransform(1, s.slope, 0, 1, 0, 0);           // 墙面坐标：横向沿墙，竖直不变
+    const ds = s.slope > 0 ? wp.dsL : wp.dsR;
+    g.setTransform(wp.k, wp.k * (s.slope + ds), 0, wp.k, wp.bx, wp.by - ds * wp.k * wp.xc0);   // 墙面坐标：横向沿墙，竖直不变
     const w = s.u1 - s.u0, h = s.v1 - s.v0, L = s.lit;
     const panel = g.createLinearGradient(0, s.v0, 0, s.v1);
     panel.addColorStop(0, `rgb(${255 * L | 0},${250 * L | 0},${242 * L | 0})`); panel.addColorStop(1, `rgb(${236 * L | 0},${228 * L | 0},${216 * L | 0})`);
@@ -760,12 +787,22 @@ function startFountain() {
   o.el.appendChild(cv);
   const g = cv.getContext('2d');
   const sx = (262 / 520) * o.w, sy = (25 / 338) * o.h + UP;            // 喷口
-  const wx = (260 / 520) * o.w, wy = (138 / 338) * o.h + UP;           // 水面中心
-  const rx = (160 / 520) * o.w, ry = (58 / 338) * o.h;
-  const parts = [], rings = [];
-  const glints = Array.from({ length: 16 }, () => ({ a: rand(0, Math.PI * 2), r: rand(0.45, 0.92), sp: rand(-0.12, 0.12), ph: rand(0, 6.28), f: rand(0.6, 1.4), len: rand(4, 9) }));
-  let last = performance.now(), acc = 0, visible = true;
+  const k = o.w / 520, kh = o.h / 338;                                  // 素材坐标（520 宽）→ 画布
+  const wx = 260 * k, wy = 140 * kh + UP;                               // 水面中心
+  const rx = 190 * k, ry = 68 * kh;                                     // 水面（池沿里面）
+  const px0 = 206 * k, px1 = 314 * k, pyb = 160 * kh + UP, prx = 56 * k, pry = 19 * kh;   // 中间的喷泉台（水纹不画在它上面）
+  const parts = [], rings = [], splash = [];
+  const glints = Array.from({ length: 18 }, () => ({ a: rand(0, Math.PI * 2), r: rand(0.4, 0.95), sp: rand(-0.1, 0.1), ph: rand(0, 6.28), f: rand(0.5, 1.2), len: rand(4, 10) }));
+  // 暖色倒影：周围路灯、便利店的光在水面上的几块暖斑，慢慢漂、慢慢闪
+  const warm = Array.from({ length: 7 }, (_, n) => ({ a: (n / 7) * Math.PI * 2 + rand(-0.3, 0.3), r: rand(0.55, 0.9), sp: rand(-0.05, 0.05), ph: rand(0, 6.28), f: rand(0.3, 0.7), len: rand(7, 14) }));
+  let last = performance.now(), acc = 0, dropAcc = 0, visible = true;
   new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(cv);
+  const waterClip = () => {
+    g.beginPath(); g.ellipse(wx, wy, rx, ry, 0, 0, Math.PI * 2);
+    // 喷泉台挖掉（反向画一圈，nonzero 规则下就是洞）
+    g.moveTo(px0, 0); g.lineTo(px0, pyb); g.ellipse(wx, pyb, prx, pry, 0, Math.PI, 0, true); g.lineTo(px1, 0); g.closePath();
+    g.clip();
+  };
 
   const frame = (now) => {
     requestAnimationFrame(frame);
@@ -773,21 +810,73 @@ function startFountain() {
     if (!visible) return;
     g.setTransform(RES, 0, 0, RES, 0, 0);
     g.clearRect(0, 0, o.w, o.h + UP);
-    g.globalCompositeOperation = 'lighter';
     const t = now / 1000;
 
-    // 水面波光
-    g.save(); g.beginPath(); g.ellipse(wx, wy, rx, ry, 0, 0, Math.PI * 2); g.clip();
+    g.save(); waterClip();
+    // 1) 从喷泉台往外慢慢推开的同心波纹：亮的波峰 + 后面一道暗的波谷
+    for (let n = 0; n < 4; n++) {
+      const ph = ((t / 6 + n / 4) % 1), r = 0.3 + ph * 0.75, fade = Math.sin(ph * Math.PI);
+      g.globalCompositeOperation = 'source-over';
+      g.strokeStyle = `rgba(14,22,44,${(0.16 * fade).toFixed(3)})`; g.lineWidth = 2.2;
+      g.beginPath(); g.ellipse(wx, wy + 6 * kh, rx * r - 2.5, ry * r - 1, 0, 0, Math.PI * 2); g.stroke();
+      g.globalCompositeOperation = 'lighter';
+      g.strokeStyle = `rgba(200,222,255,${(0.2 * fade).toFixed(3)})`; g.lineWidth = 1;
+      g.beginPath(); g.ellipse(wx, wy + 6 * kh, rx * r, ry * r, 0, 0, Math.PI * 2); g.stroke();
+    }
+    // 2) 水面上缓缓流动的波光带（细的波浪线，往镜头方向漂）
+    g.globalCompositeOperation = 'lighter';
+    for (let n = 0; n < 7; n++) {
+      const v = ((n / 7 + t * 0.025) % 1), y = wy - ry + v * ry * 2, half = rx * Math.sqrt(Math.max(0, 1 - ((y - wy) / ry) ** 2));
+      if (half < 8) continue;
+      g.strokeStyle = `rgba(190,214,255,${(0.11 * Math.sin(v * Math.PI)).toFixed(3)})`; g.lineWidth = 0.9;
+      g.beginPath();
+      for (let x = -half; x <= half; x += 4) {
+        const yy = y + Math.sin(x * 0.09 + t * 1.3 + n * 1.7) * 1.4 + Math.sin(x * 0.033 - t * 0.7) * 1.1;
+        x === -half ? g.moveTo(wx + x, yy) : g.lineTo(wx + x, yy);
+      }
+      g.stroke();
+    }
+    // 3) 冷白波光点
     for (const s of glints) {
       s.a += s.sp * dt;
       const x = wx + Math.cos(s.a) * rx * s.r, y = wy + Math.sin(s.a) * ry * s.r;
-      if (Math.abs(x - wx) < rx * 0.26 && y < wy + ry * 0.2) continue; // 中间的喷泉台挡着
-      const al = Math.max(0, Math.sin(t * s.f + s.ph)) * 0.28;
+      const al = Math.max(0, Math.sin(t * s.f + s.ph)) * 0.3;
       if (al < 0.01) continue;
-      g.fillStyle = `rgba(214,230,255,${al})`;
+      g.fillStyle = `rgba(214,230,255,${al.toFixed(3)})`;
       g.beginPath(); g.ellipse(x, y, s.len, 0.9, 0, 0, Math.PI * 2); g.fill();
     }
+    // 4) 暖色倒影：一块很淡的暖光 + 几道拉长的暖色闪斑
+    {
+      const ax = wx - rx * 0.45 + Math.sin(t * 0.21) * rx * 0.08, ay = wy + ry * 0.35;
+      const rg = g.createRadialGradient(ax, ay, 0, ax, ay, rx * 0.55);
+      rg.addColorStop(0, `rgba(255,178,104,${(0.1 + 0.03 * Math.sin(t * 0.6)).toFixed(3)})`); rg.addColorStop(1, 'rgba(255,170,100,0)');
+      g.fillStyle = rg; g.fillRect(ax - rx, ay - ry, rx * 2, ry * 2);
+    }
+    for (const s of warm) {
+      s.a += s.sp * dt;
+      const x = wx + Math.cos(s.a) * rx * s.r, y = wy + Math.sin(s.a) * ry * s.r;
+      const al = (0.5 + 0.5 * Math.sin(t * s.f + s.ph)) * 0.32;
+      g.fillStyle = `rgba(255,196,128,${al.toFixed(3)})`;
+      g.beginPath(); g.ellipse(x, y, s.len * (0.7 + 0.3 * Math.sin(t * 1.7 + s.ph)), 1.1, 0, 0, Math.PI * 2); g.fill();
+    }
+    // 5) 喷泉台流下来的水落到池里：一圈圈扩散的涟漪
+    dropAcc += dt * 7;
+    while (dropAcc > 1) {
+      dropAcc--;
+      const a = rand(0.05, Math.PI - 0.05);                         // 喷泉台正面那半圈（背面被台子挡住）
+      rings.push({ x: wx + Math.cos(a) * prx * rand(1.0, 1.15), y: pyb + Math.sin(a) * pry * rand(1.0, 1.2), t: 0, life: rand(1.2, 1.8), R: rand(18, 30) * k });
+    }
+    for (let n = rings.length - 1; n >= 0; n--) {
+      const r = rings[n]; r.t += dt;
+      if (r.t > r.life) { rings.splice(n, 1); continue; }
+      const q = r.t / r.life, rr = 2 + q * r.R, a = (1 - q) * (1 - q);
+      g.globalCompositeOperation = 'lighter';
+      g.strokeStyle = `rgba(220,234,255,${(0.42 * a).toFixed(3)})`; g.lineWidth = 0.9;
+      g.beginPath(); g.ellipse(r.x, r.y, rr, rr * 0.38, 0, 0, Math.PI * 2); g.stroke();
+      if (q > 0.15) { g.strokeStyle = `rgba(220,234,255,${(0.22 * a).toFixed(3)})`; g.beginPath(); g.ellipse(r.x, r.y, rr * 0.6, rr * 0.6 * 0.38, 0, 0, Math.PI * 2); g.stroke(); }
+    }
     g.restore();
+    g.globalCompositeOperation = 'lighter';
 
     // 水柱：往上喷再落下
     acc += dt * 190;
@@ -801,7 +890,7 @@ function startFountain() {
       p.vy += G * dt; p.y += p.vy * dt;
       if (p.vy > -30) p.vx += (p.sp - p.vx) * Math.min(1, dt * 6);   // 过了最高点向四周散开，像伞状落下
       p.x += p.vx * dt;
-      if (p.vy > 0 && p.y >= p.land) { if (Math.random() < 0.18) rings.push({ x: p.x, y: p.land, t: 0 }); parts.splice(k, 1); continue; }
+      if (p.vy > 0 && p.y >= p.land) { if (Math.random() < 0.18) splash.push({ x: p.x, y: p.land, t: 0 }); parts.splice(k, 1); continue; }
       const a = p.vy < 0 ? 0.5 : 0.36;
       g.fillStyle = `rgba(222,236,255,${a})`;
       g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill();
@@ -810,11 +899,11 @@ function startFountain() {
     const cg = g.createLinearGradient(0, sy - 58, 0, sy);
     cg.addColorStop(0, 'rgba(210,228,255,0)'); cg.addColorStop(1, 'rgba(210,228,255,.22)');
     g.fillStyle = cg; g.fillRect(sx - 2.2, sy - 58, 4.4, 58);
-    // 落点涟漪
+    // 水柱落进上层小水盆的水花
     g.lineWidth = 0.8;
-    for (let k = rings.length - 1; k >= 0; k--) {
-      const r = rings[k]; r.t += dt;
-      if (r.t > 0.8) { rings.splice(k, 1); continue; }
+    for (let k = splash.length - 1; k >= 0; k--) {
+      const r = splash[k]; r.t += dt;
+      if (r.t > 0.8) { splash.splice(k, 1); continue; }
       g.strokeStyle = `rgba(220,234,255,${0.35 * (1 - r.t / 0.8)})`;
       g.beginPath(); g.ellipse(r.x, r.y, 2 + r.t * 9, (2 + r.t * 9) * 0.45, 0, 0, Math.PI * 2); g.stroke();
     }
@@ -1034,7 +1123,7 @@ function tap(x, y) {
   });
   if (hit) return showBuilding(hit);
   const { i, j } = toGrid(wx, wy);
-  const lot = LOTS.find((l) => !l.b && i >= l.i && i < l.i + 2 && j >= l.j && j < l.j + 2);
+  const lot = LOTS.find((l) => !l.b && !l.hidden && i >= l.i && i < l.i + 2 && j >= l.j && j < l.j + 2);
   if (lot) return showLot(lot);
   hidePanel();
 }
