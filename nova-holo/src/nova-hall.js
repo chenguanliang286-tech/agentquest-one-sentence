@@ -5,7 +5,7 @@
 import { CARD_POOL } from './cards-config.js';
 import { FUSE_NEED, RARITY_CN, EGG_PITY, getState, cardStock, canFuse } from './nova-store.js';
 import { eggSvg } from './nova-art.js';
-import { BODIES, bodyOf, styleClass, faceVars, depthHtml, popHtml, surfaceHtml, signHtml, writeSign } from './card-style.js';
+import { TIERS, BODIES, bodyOf, styleClass, faceVars, depthHtml, depthParts, popHtml, surfaceHtml, signHtml, writeSign } from './card-style.js';
 import { wheelTick, wheelSettle, inspectOpen, inspectClose, inspectFlip, inspectEdge, inspectGlint, explodeOut, explodeIn } from './nova-sfx.js';
 
 const N = CARD_POOL.length;
@@ -45,7 +45,7 @@ const VS = `attribute vec2 a; varying vec2 vUv; void main(){ vUv = vec2(a.x * .5
 const FS = `precision highp float;
 varying vec2 vUv;
 uniform sampler2D uMap, uEmb;
-uniform vec2 uSize; uniform float uPx, uK, uRad, uEmbK, uGloss, uBrush, uHoloK, uBev, uMatte, uPrism;
+uniform vec2 uSize; uniform float uPx, uK, uRad, uEmbK, uGloss, uBrush, uHoloK, uBev, uMatte, uPrism, uRest;
 uniform vec3 uTx, uTy, uN, uEye, uL1, uK1, uTint;
 uniform int uPat;
 float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -99,7 +99,7 @@ void main(){
   spec += mix(vec3(1.), uTint, metal * .6) * bev * (1.1 - uMatte * .8);
   // 局部镭射：外框 / 名字栏是细密的菱形纹，背景是小星纹；颜色跟着倒影方向变
   float rv = dot(r.xy, BD);
-  if (uPat == 1 && holoL + holoS > .004) {
+  if ((uPat == 1 || uPat == 3) && holoL + holoS > .004) {
     vec2 g = vec2(px.x + px.y, px.x - px.y) * .7071 / 4.2; vec2 fg = abs(fract(g) - .5);
     float lat = .06 + .94 * smoothstep(.34, .49, max(fg.x, fg.y));
     vec2 sc = px / 17.; vec2 ci = floor(sc); vec2 lp = (fract(sc) - .5) * 17. + (h2(ci) - .5) * 7.;
@@ -107,7 +107,7 @@ void main(){
     float star = (1. - smoothstep(.75, 1., sqrt(d.x) + sqrt(d.y))) * step(.55, h1(ci + 9.1));
     float patt = holoL * lat + holoS * star;
     float hue = fract(rv * 2.6 + dot(px, vec2(.55, -.35)) / uSize.x * .45 + .15);
-    spec += spectral(400. + 300. * hue) * patt * (.1 + band * 2. + wide * .55) * uHoloK;
+    spec += spectral(400. + 300. * hue) * patt * (uRest + band * 2. + wide * .55) * uHoloK;
   }
   // 炫彩薄卡：整张彩虹棱镜光（细斜光栅 + 大片色带），颜色跟着角度流动；脸上的区域图是 0
   if (uPrism > 0. && holoL > .004) {
@@ -117,7 +117,7 @@ void main(){
     spec += spectral(400. + 300. * hue) * holoL * grate * (.16 + wide * .9 + band * 1.6) * uPrism;
   }
   // 碎钻：一粒粒小晶面，各自朝向不同，转到对上灯带或主灯才闪一下
-  if (uPat == 2 && holoL + holoS > .004) {
+  if (uPat >= 2 && holoL + holoS > .004) {
     vec2 cell = floor(px / 3.6); vec2 fp = cell * 3.6 + .7 + h2(cell) * 2.2;
     float disc = smoothstep(.95, .35, length(px - fp)), keep = step(h1(cell + 7.7), (holoL + holoS * .6));
     vec2 tl = (h2(cell + 5.3) - .5) * .8; vec3 fn = normalize(n + uTx * tl.x + uTy * tl.y);
@@ -193,14 +193,11 @@ function drawTextEl(g, el, face) {
   g.fillText(el.textContent.trim(), b.x, b.y + b.h / 2);
 }
 
-// 每级特效（和 card-style.js 的 TIERS 对应）：外框金属的颜色 / 光泽；镭射样式（0 无、1 全息、2 碎钻）和各区域的量；matte 哑光纸
-const LOOK = {
-  common: { tint: [0.8, 0.8, 0.8], gloss: 0, brush: 0, pat: 0, frame: 0, plate: 0, bg: 0, holoK: 0, matte: 1, metal: 0 },
-  rare: { tint: [0.92, 0.95, 1.0], gloss: 0.6, brush: 1, pat: 0, frame: 0, plate: 0, bg: 0, holoK: 0, matte: 0, metal: 1 },
-  holo: { tint: [0.9, 0.92, 0.97], gloss: 0.65, brush: 1, pat: 1, frame: 0.95, plate: 0.35, bg: 0.6, holoK: 0.9, matte: 0, metal: 1 },
-  ultra: { tint: [1.0, 0.8, 0.45], gloss: 0.85, brush: 1, pat: 1, frame: 0.3, plate: 0.45, bg: 1, holoK: 0.85, matte: 0, metal: 1 },
-  secret: { tint: [1.0, 0.8, 0.45], gloss: 0.8, brush: 1, pat: 2, frame: 1, plate: 0.5, bg: 0.3, holoK: 1, matte: 0.35, metal: 1 },
-};
+// 每级特效不在这里另写：直接读 card-style.js 的 TIERS（和轮盘、抽卡用的是同一份）。
+// pat 是镭射样式的位标记：1 = 全息光栅（TIERS.holo > 0），2 = 碎钻（TIERS.glitter）
+const LOOK = Object.fromEntries(Object.entries(TIERS).map(([k, t]) => [k, {
+  ...t.gl, brush: t.brush, pat: (t.holo ? 1 : 0) | (t.glitter ? 2 : 0),
+}]));
 const lookOf = (def) => LOOK[def.rarity] || LOOK.common;
 const bodyDims = (def) => BODIES[bodyOf(def)];
 
@@ -271,9 +268,9 @@ function foilBuildMap(card, def, locked) {
   const ch = (r, gg, b) => `rgb(${Math.round(r * 255)},${Math.round(gg * 255)},${Math.round(b * 255)})`;
   const win = (fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect(bw, bw, W - 2 * bw, H - bw - bb, rin); g.fill(); };
   // 外框（整张减去画窗）
-  g.fillStyle = ch(locked ? 0 : body === 'prism' ? 0.9 : lk.frame, lk.pat === 2 || !lk.metal ? 0 : 1, 0);
+  g.fillStyle = ch(locked ? 0 : body === 'prism' ? 0.9 : lk.frame, lk.rimOnly || !lk.metal ? 0 : 1, 0);
   g.beginPath(); g.roundRect(0, 0, W, H, rad); g.roundRect(bw, bw, W - 2 * bw, H - bw - bb, rin); g.fill('evenodd');
-  if (lk.pat === 2) { // 黑金边：只有那一圈金边是金属
+  if (lk.rimOnly) { // 黑金边：只有那一圈金边是金属
     const rw = bw * 0.27;
     g.strokeStyle = ch(0, 1, 0); g.lineWidth = rw * 2; g.beginPath(); g.roundRect(0, 0, W, H, rad); g.stroke();
   }
@@ -372,6 +369,7 @@ function drawSide(card, def, rx, ry, side) {
   gl.uniform1f(U.uBrush, lk.brush);
   gl.uniform1f(U.uHoloK, card.classList.contains('locked') && side > 0 ? 0 : lk.holoK);
   gl.uniform1i(U.uPat, lk.pat);
+  gl.uniform1f(U.uRest, lk.rest ?? 0.1);
   gl.uniform1f(U.uBev, body === 'thick' ? Math.max(4, W * 0.016) : 2.4);
   gl.uniform1f(U.uMatte, lk.matte || 0);
   gl.uniform1f(U.uPrism, side > 0 && body === 'prism' && !card.classList.contains('locked') ? 0.9 : 0);
@@ -384,7 +382,7 @@ function drawFoil(card, def, rx, ry) {
 }
 
 /* ---------- 卡背：所有卡同一张印好的卡背图，金线是烫金（压凸 + 金属反光 + 一点镭射），和正面同一层纸纹和覆膜 ---------- */
-const LOOK_BACK = { tint: [1.0, 0.8, 0.45], gloss: 0.8, brush: 0, pat: 1, holoK: 0.45, matte: 0, metal: 1 };
+const LOOK_BACK = { tint: [1.0, 0.8, 0.45], gloss: 0.8, brush: 0, pat: 1, holoK: 0.45, rest: 0.1, matte: 0, metal: 1 };
 function backCanvas(card) {
   if (!foil.back) {
     foil.back = document.createElement('canvas');
@@ -864,25 +862,31 @@ function faceBack(def, total) {
 
 // 拆解用的分层：从后往前。层数跟稀有度走，越稀有越多
 const HIGH = { holo: 1, ultra: 2, secret: 3 };
-function layersHtml(def, total) {
+// 拆解分层：只在打开大图时生成一次，拆开 / 合起只改各层的 transform，不销毁、不重建、不重新加载图片。
+// 透视分层的卡（2.5D / 3D）直接用卡面上同一套视差层（背景 / 人物 / 前景 / 签名），合起时和卡面完全重合
+function layersHtml(def, total, signed = false) {
   const locked = total === 0;
   const lv = locked ? 0 : HIGH[def.rarity] || 0;
   const img = esc(artOf(def));
+  const D = locked ? null : depthParts(def);
+  const bgFill = `<span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span>`;
   const L = [
     ['base', '卡底', `<span class="ly-stock"></span><svg class="ly-star" viewBox="0 0 100 100"><path d="M50 6 61 39 94 50 61 61 50 94 39 61 6 50 39 39Z"/></svg>`],
-    ['paint', '卡面', `<span class="ly-art"><span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span></span>`],
-    ['char', '角色', `<span class="ly-figure"><img src="${img}" alt="" draggable="false"></span>`],
+    ['paint', D ? '背景' : '卡面', `<span class="ly-art">${bgFill}${D ? D.bg : ''}</span>`],
+    ['char', '角色', D ? `<span class="ly-figure">${D.char}</span>` : `<span class="ly-figure"><img src="${img}" alt="" draggable="false"></span>`],
   ];
+  if (D) L.push(['fg', '前景', `<span class="ly-figure">${D.fg}</span>`]);
   if (lv >= 1) L.push(['foil', '闪膜', '<span class="ly-foil"></span>']);
   if (lv >= 2) L.push(['dust', '星屑', '<span class="ly-dust"></span>']);
   L.push([
     'seal',
     '卡封',
-    `<span class="ly-film"></span><span class="ins-glare"></span><span class="sl-bezel"></span>${slabParts(def)}
+    `<span class="ly-film"></span><span class="ins-glare"></span><span class="sl-bezel"></span><span class="ly-bevel"></span>${slabParts(def)}
      <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
      ${total ? `<span class="hc-count">×${total}</span>` : ''}
-     <span class="ins-plate">${plateGlass(def, locked)}<strong>${locked ? '？？？' : esc(def.name)}</strong><small>${locked ? '尚未收录' : esc(def.trait)}</small></span>`,
+     <span class="ins-plate">${plateGlass(def, locked)}<strong class="foil-text">${locked ? '？？？' : esc(def.name)}</strong><small>${locked ? '尚未收录' : esc(def.trait)}</small></span>`,
   ]);
+  if (signed && !locked) L.push(['sign', '签名', signHtml(def)]);
   const n = L.length;
   return L.map(
     ([k, label, body], i) =>
@@ -1013,7 +1017,8 @@ function openInspect(i) {
   card.querySelector('.ins-back').innerHTML = faceBack(def, total);
   if (signed) writeSign(card.querySelector('.ins-front')); // 签名在大图里重新一笔一笔写一遍
   if (foil.glx) backCanvas(card); // 卡背的光油 / 光栅画布
-  card.querySelector('.ins-layers').innerHTML = layersHtml(def, total);
+  card.querySelector('.ins-layers').innerHTML = layersHtml(def, total, signed);
+  if (signed) writeSign(card.querySelector('.ins-layers'), true); // 分层里的签名直接是写好的样子
   card.classList.remove('exploding');
   const xb = layer.querySelector('.ins-explode');
   xb.classList.remove('on');
@@ -1100,15 +1105,14 @@ function paintLayers(ex) {
   card.style.setProperty('--exf', smoothstep(0.02, 0.4, ex).toFixed(3));
   // 星屑和分离出来的闪膜：合起时先淡掉，再合拢；拆开时先分开，再浮现
   card.style.setProperty('--exs', smoothstep(0.35, 0.8, ex).toFixed(3));
-  const s = 0.08;
-  const md = s * (n - 1);
+  // 所有层共用同一个进度（同一条弹簧曲线、同一个时长）：拆开 / 合起时背景、人物、前景、签名同时动，
+  // 来回快速切换也是从当前位置接着走。第 i 层高度 = i ×（间距 × 进度 + 0.4px，合好时几乎共面，和卡面重合），层序始终不变，不会互相穿过去；
+  // 最后整体平移，让这一叠始终以中间为轴
+  const e = Math.max(0, ex);
+  // 合好时整叠落在卡面所在的深度（厚卡的正面比中线高出半个卡厚），和卡面逐像素重合
+  const fz = (parseFloat(card.style.getPropertyValue('--T')) || 0) / 2 + 1;
   els.forEach((el, i) => {
-    const e = Math.max(0, Math.min(ex, ex * (1 + md) - (n - 1 - i) * s));
-    // 各层从卡底往上叠：第 i 层高度 = i ×（间距 × 自己的进度 + 2.5px）。
-    // 越靠前的层出发越早、进度越大，所以每一帧都严格「上面的层在上面」，不会互相穿过去。
-    // （之前以中间层为零点向两边推，靠后的半边会被中间的层超过，卡底一度盖住卡面，看起来就是图闪一下。）
-    // 最后整体平移，让这一叠始终以中间为轴，不会忽前忽后。
-    const z = i * (gap * e + 2.5) - ((n - 1) / 2) * (gap * Math.max(0, ex) + 2.5);
+    const z = fz + (i - (n - 1) / 2) * (gap * e + 0.4);
     el.style.transform = `translateZ(${z.toFixed(2)}px)`;
   });
   if (ex < 0.002 && !insp?.exploded && card.classList.contains('exploding')) {
@@ -1170,6 +1174,11 @@ function startCloseFlight() {
   };
   const glare = { fa: num('--fa', 0.2), fx: num('--fx', 50), gy: num('--gy', 50), foil: num('--foil', 50), ba: num('--ba', 0.2), bx: num('--bx', 50) };
   insp.close = { rx: clamp(insp.gx + insp.ex * EX_RX, -60, 72), ry, p0: insp.p, ex: insp.ex, spin: insp.gy * Math.min(insp.ex, 1) * 1.5, glare };
+  // 光层用的朝向（--nx / --ny）：关闭这一刻起不再跟随鼠标 / 陀螺仪，从当前值随缩小进度平滑回到轮盘里那张卡的值
+  const carNx = parseFloat(cards[insp.i].el.style.getPropertyValue('--nx'));
+  insp.close.nx0 = num('--nx', 0);
+  insp.close.ny0 = num('--ny', 0);
+  insp.close.nx1 = Number.isFinite(carNx) ? carNx : 0;
   insp.exploded = false;
   root.querySelector('#hallInspect .ins-explode').classList.remove('on');
   root.querySelector('#hallInspect .ins-hint').classList.add('gone');
@@ -1292,6 +1301,9 @@ function inspectFrame(now) {
     card.style.transform = cardTransform(rx, ry, ex, insp.close.spin * a);
     slabLight(card, rx, ry);
     // 高光从点下那一刻的样子，随进度平滑回到静止状态（同时还会随飞行进度整体淡出）
+    // 和卡片缩小同一个进度、同一条缓动曲线
+    card.style.setProperty('--nx', lerp(insp.close.nx1, insp.close.nx0, insp.p).toFixed(3));
+    card.style.setProperty('--ny', lerp(0, insp.close.ny0, insp.p).toFixed(3));
     const g = insp.close.glare;
     card.style.setProperty('--fa', lerp(0.18, g.fa, a).toFixed(3));
     card.style.setProperty('--ba', lerp(0.18, g.ba, a).toFixed(3));

@@ -4,14 +4,23 @@
    签名卡 = 隐藏款，抽卡时极小概率出现，签名是最上面单独的一层。
    这里只出规则和 DOM；倾斜时各层怎么动由 card-style.css 按 --nx / --ny（-1 ~ 1，卡片朝向）算。 */
 
-// 每级的特效：frame 外框材质、brush 竖拉丝、holo 全息光栅（0 无 / 1 外框 / 2 外框 + 背景暗纹 / 3 满版暗纹）、
-// depth 视差层数（0 平面，3 = 背景 / 人物 / 前景，5 = 再加远景光晕和浮出的人物）、foil 烫金细节、glitter 碎钻
+// 每级的特效——全站唯一的定义：展馆轮盘、展馆详情（WebGL）、抽卡揭晓都从这里读，各页面不再各写一份。
+// frame 外框材质、brush 竖拉丝、holo 全息光栅（0 无 / 1 外框 / 2 外框 + 背景暗纹 / 3 满版暗纹，外框始终是彩虹镭射）、
+// depth 视差层数（0 平面，3 = 背景 / 人物 / 前景，5 = 再加远景光晕）、foil 烫金细节、glitter 碎钻；
+// gl：详情大图里 WebGL 用的材质参数（tint 金属反光色、gloss 光泽、holoK 镭射强度、rest 静止时外框彩虹的亮度、
+// frame / plate / bg 各区域的镭射量、matte 哑光、metal 外框是不是金属、rimOnly 只有外圈一道金边是金属）
 export const TIERS = {
-  common: { cn: '普通', frame: 'paper', brush: 0, holo: 0, depth: 0, foil: 0, glitter: 0, deco: 0 },
-  rare: { cn: '精良', frame: 'silver', brush: 1, holo: 0, depth: 0, foil: 0, glitter: 0, deco: 1 },
-  holo: { cn: '镭射', frame: 'silver', brush: 1, holo: 2, depth: 0, foil: 0, glitter: 0, deco: 2 },
-  ultra: { cn: '2.5D 透视', frame: 'gold', brush: 1, holo: 3, depth: 3, foil: 1, glitter: 0, deco: 3 },
-  secret: { cn: '3D 透视', frame: 'onyx', brush: 1, holo: 3, depth: 5, foil: 2, glitter: 1, deco: 4 },
+  common: { cn: '普通', frame: 'paper', brush: 0, holo: 0, depth: 0, foil: 0, glitter: 0, deco: 0,
+    gl: { tint: [0.8, 0.8, 0.8], gloss: 0, holoK: 0, rest: 0.1, frame: 0, plate: 0, bg: 0, matte: 1, metal: 0 } },
+  rare: { cn: '精良', frame: 'silver', brush: 1, holo: 0, depth: 0, foil: 0, glitter: 0, deco: 1,
+    gl: { tint: [0.92, 0.95, 1.0], gloss: 0.6, holoK: 0, rest: 0.1, frame: 0, plate: 0, bg: 0, matte: 0, metal: 1 } },
+  holo: { cn: '镭射', frame: 'silver', brush: 1, holo: 2, depth: 0, foil: 0, glitter: 0, deco: 2,
+    gl: { tint: [0.9, 0.92, 0.97], gloss: 0.65, holoK: 0.9, rest: 0.1, frame: 0.95, plate: 0.35, bg: 0.6, matte: 0, metal: 1 } },
+  ultra: { cn: '2.5D 透视', frame: 'gold', brush: 1, holo: 3, depth: 3, foil: 1, glitter: 0, deco: 3,
+    gl: { tint: [1.0, 0.8, 0.45], gloss: 0.85, holoK: 0.85, rest: 0.1, frame: 0.3, plate: 0.45, bg: 1, matte: 0, metal: 1 } },
+  // 秘藏：黑色闪钻框（黑框 + 金边 + 碎钻），不加彩虹镭射；转盘、详情、抽卡都读这一份
+  secret: { cn: '3D 透视', frame: 'onyx', brush: 1, holo: 0, depth: 5, foil: 2, glitter: 1, deco: 4,
+    gl: { tint: [1.0, 0.8, 0.45], gloss: 0.8, holoK: 1, rest: 0.1, frame: 1, plate: 0.5, bg: 0.3, matte: 0.35, metal: 1, rimOnly: 1 } },
 };
 
 export const BODIES = {
@@ -29,9 +38,10 @@ export const SIGN_CHANCE = { common: 0, rare: 0.006, holo: 0.02, ultra: 0.04, se
 export const rollSigned = (def, godPack = false) => Math.random() < (SIGN_CHANCE[def.rarity] || 0) * (godPack ? 2 : 1);
 
 // 加在卡片根元素上的类：t-稀有度 b-款式 d-视差层数 sg（签名卡）
+// fx-h0…3 = 全息光栅等级，fx-glit = 碎钻：CSS 的光层按这两个类画，和 WebGL 读的是同一份 TIERS
 export function styleClass(def, signed = false) {
   const t = tierOf(def);
-  return `cs t-${def.rarity} b-${bodyOf(def)}${t.depth && def.layers ? ` d-${t.depth}` : ''}${signed ? ' sg' : ''}`;
+  return `cs t-${def.rarity} fr-${t.frame} b-${bodyOf(def)} fx-h${t.holo}${t.glitter ? ' fx-glit' : ''}${t.depth && def.layers ? ` d-${t.depth}` : ''}${signed ? ' sg' : ''}`;
 }
 
 // 人脸位置（画窗里的百分比），给镭射和碎钻留出干净的脸
@@ -59,6 +69,21 @@ export function depthHtml(def) {
     `</span>`
   );
 }
+// 拆解分层用：把卡面上同一套视差层拆成「背景 / 人物 / 前景」三份，类名、尺寸、位移规则和卡面上完全一样，
+// 所以合起那一刻分层和卡面逐像素重合，不会跳
+export function depthParts(def) {
+  const t = tierOf(def);
+  if (!t.depth || !def.layers || !def.cardArt) return null;
+  const art = url(def.cardArt);
+  const mask = url(def.layers.mask);
+  const wrap = (x) => `<span class="cs-depth" aria-hidden="true">${x}</span>`;
+  return {
+    bg: wrap(`<i class="cs-l cs-bg" style="background-image:${url(def.layers.bg)}"></i>` + (t.depth >= 5 ? `<i class="cs-l cs-aura"></i>` : '')),
+    char: wrap(`<i class="cs-l cs-char" style="background-image:${art};-webkit-mask-image:${mask};mask-image:${mask}"></i>`),
+    fg: wrap(`<i class="cs-l cs-fg"></i>`),
+  };
+}
+
 // 以前 3D 款的人物会探出画框，但它在 iPhone 上和卡框各转各的、会错位，现在所有层都收在画窗里，这里不再输出
 export function popHtml() { return ''; }
 

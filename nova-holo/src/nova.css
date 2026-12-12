@@ -1037,7 +1037,7 @@ html[data-studio-light='day'] .hall-card {
   box-shadow: 0 calc(12px + 26px * var(--f)) calc(26px + 44px * var(--f)) -14px rgba(15, 23, 42, calc(0.16 + 0.22 * var(--f))); }
 .ins-face { background: var(--metal); box-shadow: var(--shadow, 0 0 0 transparent); }
 .ins-card:focus-visible .ins-face { box-shadow: 0 0 0 4px var(--n-warm), var(--shadow); }
-.hc-art, .ins-art, .ly-art, .ins-front .hc-sheen, .hall-card .hc-sheen, .ins-front .ins-glare, .ins-front .ins-foil {
+.hc-art, .ins-art, .ly-art, .ins-front .hc-sheen, .hall-card .hc-sheen, .ins-front .ins-glare, .ly-seal .ins-glare, .ins-front .ins-foil {
   inset: var(--bw, 0px) var(--bw, 0px) var(--bb, 0px); border-radius: var(--rin); }
 .hc-art, .ins-art { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
 .ly-figure { inset: var(--bw, 0px) var(--bw, 0px) var(--bb, 0px); }
@@ -1094,7 +1094,8 @@ html[data-studio-light='day'] .hall-card {
     var(--gt, none) left top / 100% 3px no-repeat,
     var(--gb, none) left bottom / 100% 3px no-repeat,
     var(--edge); }
-.ins-card.exploding .ins-edge { display: none; }
+/* 卡厚的侧边：拆开时随层间亮膜淡出、合好时淡回（不在交接那一帧突然出现 / 消失） */
+.ins-card.exploding .ins-edge { opacity: calc(1 - var(--exf, 0)); }
 
 /* 真实覆膜：WebGL 逐像素算出的反光（光油 + 闪膜 + 碎钻），用「滤色」盖在正面最上面，文字都在它下面。
    有它时，正面原来的 CSS 高光 / 彩虹箔 / 框光由它接替（拆解分层和背面不变）；没有 WebGL 的设备保持原样 */
@@ -1104,6 +1105,7 @@ html[data-studio-light='day'] .hall-card {
 /* 拆解 / 合起的交接：卡面那道 CSS 高光和拆开时卡封层上的高光是同一道光。光泽淡出（--fin → 0）时它接上来，
    合好后再和 WebGL 光泽交叉淡化，所以合拢那一刻高光不会突然消失、拆开那一刻也不会突然出现 */
 .ins-card.gl-on .ins-front .ins-glare { display: block; opacity: calc(var(--fa) * var(--pv, 1) * (1 - var(--fin, 1))); }
+.ins-card.gl-on .ins-front .sl-sweep { display: block; opacity: calc(1 - var(--fin, 1)); }
 
 /* 三种形态：单片卡满版无框、纸芯白边；框卡框窄、卡薄；卡砖保持原样 */
 .hall-card.f-single, .ins-card.f-single { --rin: var(--rad, 24px); --edge: #e7e2d6; }
