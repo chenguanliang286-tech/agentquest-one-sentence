@@ -6,10 +6,10 @@
 每张图做的事：
   1. 去白底：从图边缘向内泛洪找「接近白色且和外框连通」的背景，背景里按离白色的距离给出过渡 alpha，
      再把边缘像素里混进去的白色反解出来（un-premultiply against white），最后 alpha 收 1px、轻微羽化，不留白边灰边。
-  2. 调色：右侧暗面（深蓝、高饱和、偏暗）→ 提亮、去饱和成中性阴影灰；白瓷砖楼整栋去蓝；
-     便利店绿色条纹 → 橙色，淡紫条 → 暖米色（品牌化的配色去掉，招牌字由页面代码写）。
+  2. 调色：楼只做两件事——白瓷砖楼整栋去蓝、右侧暗面提亮（见 3c），其余保持素材原色（便利店绿白条纹、蓝屋顶）；
+     道具的深蓝暗部提亮成中性阴影灰。
   3. 拆出「灯光层」：暖色高亮的窗户和店面单独存一张，页面上让它慢慢呼吸。
-  3b. 楼的透视校正：量出两面墙的水平线斜率，以前墙角为轴左右分别竖向错切到 ±0.5（2:1 等距）。
+  3b. 量楼的几何（前墙角位置、两面墙的斜率），只用来找暗面的范围；楼的图片不做任何拉伸、错切、变形。
   3c. 暗面提亮：右侧暗面提到左侧亮面亮度的约 60%（增益 + 偏蓝紫的抬底），亮窗户不动。
   4. 天际线：底部雾里那条硬横线以下做成渐隐透明，顶部记录天空颜色给页面接续渐变。
 """
@@ -131,20 +131,6 @@ def fix_whitetile(rgb):
     return hsv2rgb(h, np.clip(s2, 0, 1), np.clip(v2, 0, 1))
 
 
-def fix_conbini(rgb):
-    h, s, v = rgb2hsv(rgb)
-    green = smooth(0.08, 0.22, s) * smooth(44, 26, huedist(h, 165))       # 青绿条纹
-    lilac = smooth(0.06, 0.16, s) * smooth(30, 16, huedist(h, 300)) * smooth(0.6, 0.8, v)  # 淡紫条
-    darkg = green * smooth(0.5, 0.3, v)          # 底部深青色的踢脚条 → 深灰，不染成橙
-    green = green - darkg
-    h2 = np.where(green > 0, h + (27 - h) * green, h)
-    h2 = np.where(lilac > 0, h2 * (1 - lilac) + 34 * lilac, h2)
-    s2 = s + green * (np.clip(s * 1.25 + 0.12, 0, 0.92) - s) + lilac * (0.22 - s)
-    s2 = s2 * (1 - 0.88 * darkg)
-    v2 = v + green * (np.clip(v * 1.05 + 0.05, 0, 1) - v)
-    return hsv2rgb(h2 % 360, np.clip(s2, 0, 1), np.clip(v2, 0, 1))
-
-
 def lights(rgb, a, no_orange=False):
     """暖色亮的窗户/店面 → 灯光层（亮一点、偏暖，alpha 是灯光强度）
     no_orange：便利店的橙色条纹不算灯（不跟着呼吸）"""
@@ -157,7 +143,7 @@ def lights(rgb, a, no_orange=False):
     return col, np.clip(m * 1.1, 0, 1)
 
 
-# ---------- 3. 楼的透视校正 ----------
+# ---------- 3. 楼的几何（只量，不改图） ----------
 def _sharp(weight, coord, nb):
     # 线性分箱（权重按小数部分分给相邻两格）：直接四舍五入在斜率 0.5 这类整比值上会「对齐成格」，假装特别锐，量出来全是 0.5
     c = np.clip(np.asarray(coord, dtype=np.float64), 0, nb - 2)
@@ -207,34 +193,10 @@ def measure_geom(rgb, a):
     return {'kx': kx, 'xc': xc / f, 'sL': out['L'], 'sR': out['R'], 'bandsL': out['Lbands'], 'bandsR': out['Rbands']}
 
 
-ISO = 0.5     # 2:1 等距：墙面水平线斜率 ±0.5（约 26.57°）
-
-
-def warp_building(rgb, a, g):
-    """以前墙角为轴，左右两半分别竖向错切（skewY），把两面墙的斜率对到 ±0.5；竖线本来就竖直（|kx| 很小）时不动 x。
-    两半在墙角那条竖线上位移都是 0，接缝不会裂开。返回新图、新 alpha、上方补的高度 pad。"""
-    H, W = a.shape
-    xc = g['xc']
-    dL, dR = ISO - g['sL'], -ISO - g['sR']
-    kx = g['kx'] if abs(g['kx']) > 0.004 else 0.0
-    shift = lambda x: np.where(x < xc, dL, dR) * (x - xc)          # 输出 y = 原 y + shift(x)
-    pad_top = int(np.ceil(max(0, -shift(np.array([0.0, W - 1.0])).min()))) + 2
-    pad_bot = int(np.ceil(max(0, shift(np.array([0.0, W - 1.0])).max()))) + 2
-    H2 = H + pad_top + pad_bot
-    yy, xx = np.mgrid[0:H2, 0:W].astype(np.float64)
-    y0 = yy - pad_top - shift(xx)
-    x0 = xx + kx * (y0 - H / 2)
-    pm = np.dstack([rgb * a[..., None], a])                         # 预乘后插值，边缘不发白发黑
-    o = np.stack([ndimage.map_coordinates(pm[..., k], [y0, x0], order=1, mode='constant', cval=0) for k in range(4)], -1)
-    a2 = np.clip(o[..., 3], 0, 1)
-    rgb2 = np.where(a2[..., None] > 1e-4, o[..., :3] / np.maximum(a2, 1e-4)[..., None], 0)
-    return np.clip(rgb2, 0, 1), a2, pad_top
-
-
 # ---------- 5. 暗面提亮 ----------
-def lift_dark_face(rgb, a, xc, lit_a, ratio=0.6):
+def lift_dark_face(rgb, a, xc, sL, sR, lit_a, ratio=0.6):
     """右侧暗面提到左侧亮面亮度的约 60%，保留偏蓝紫的冷色；亮面、亮着的窗户不动。
-    几何：校正后两面墙斜率正好 ±0.5；屋顶前角 yF 在前墙角那条竖线上，从上往下第一段连续的「左亮右暗」竖边的起点。"""
+    几何：两面墙的斜率 sL / sR 用素材本身量出来的值；屋顶前角 yF 在前墙角那条竖线上，从上往下第一段连续的「左亮右暗」竖边的起点。"""
     H, W = a.shape
     L = rgb @ np.array([0.2126, 0.7152, 0.0722])
     xi = int(round(xc))
@@ -244,8 +206,8 @@ def lift_dark_face(rgb, a, xc, lit_a, ratio=0.6):
     run = ndimage.uniform_filter1d(on.astype(float), 25) > 0.8
     yF = int(np.argmax(run)) - 12
     yy, xx = np.mgrid[0:H, 0:W]
-    right = (xx > xc + 1) & (yy > yF - ISO * (xx - xc) + 3)
-    left = (xx < xc - 1) & (yy > yF - ISO * (xc - xx) + 3)
+    right = (xx > xc + 1) & (yy > yF + sR * (xx - xc) + 3)
+    left = (xx < xc - 1) & (yy > yF - sL * (xc - xx) + 3)
     solid = a > 0.9
     keep = np.clip(ndimage.maximum_filter(lit_a, 5) * 1.6, 0, 1)    # 亮窗户和它周围一圈不动
     bright = smooth(0.42, 0.62, L)
@@ -332,32 +294,23 @@ for name in BUILDINGS + PROPS:
     c, a = cutout(rgb, holes=name in ('bikes', 'tree', 'lamp'))
     if name == 'whitetile_flower':
         c = fix_whitetile(c)
-    if name in ('conbini', 'conbini_tower'):
-        c = fix_conbini(c)
-    if name in BUILDINGS or name in ('lamp', 'vending', 'bikes', 'tree', 'fountain'):
+    if name in PROPS:
         c = fix_navy(c, a, 0.75 if name in ('tree', 'fountain', 'bikes') else 1.0)
     c[a == 0] = 0
-    warp = None
+    geom = None
     if name in BUILDINGS:
-        bb0 = bbox_of(a)
-        geo = measure_geom(c, a)
-        c, a, pad = warp_building(c, a, geo)
         bb = bbox_of(a)
-        sc0, sc = OUT_W[name] / (bb0[3] - bb0[2]), OUT_W[name] / (bb[3] - bb[2])
-        # 页面上按「校正前的裁切图」写的坐标（便利店招牌），换到新图：
-        #   x' = k·x + bx，y' = k·y + by + ds·k·(x − xc0)，ds 看点在墙角哪一侧
-        warp = {'k': round(sc / sc0, 6), 'bx': round(sc * (bb0[2] - bb[2]), 3), 'by': round(sc * (bb0[0] + pad - bb[0]), 3),
-                'xc0': round((geo['xc'] - bb0[2]) * sc0, 3), 'xc': round((geo['xc'] - bb[2]) * sc, 3),
-                'dsL': round(ISO - geo['sL'], 4), 'dsR': round(-ISO - geo['sR'], 4), 'measured': {k: (round(v, 4) if isinstance(v, float) else [round(x, 3) for x in v]) for k, v in geo.items()}}
+        geo = measure_geom(c, a)
         _, la0 = lights(c, a, no_orange=name.startswith('conbini'))
-        c, lift = lift_dark_face(c, a, geo['xc'], la0)
-        warp['lift'] = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in lift.items()}
+        c, lift = lift_dark_face(c, a, geo['xc'], geo['sL'], geo['sR'], la0)
+        geom = {'measured': {k: (round(v, 4) if isinstance(v, float) else [round(x, 3) for x in v]) for k, v in geo.items()},
+                'lift': {k: (round(v, 3) if isinstance(v, float) else v) for k, v in lift.items()}}
     else:
         bb = bbox_of(a)
     im = save_rgba(name, c, a, OUT_W[name], bb)
     info = {'w': im.width, 'h': im.height, **foot(a, bb)}
-    if warp:
-        info['warp'] = warp
+    if geom:
+        info['geom'] = geom
     if name in BUILDINGS:
         lc, la = lights(c, a, no_orange=name.startswith('conbini'))
         if la.max() > 0.05:
@@ -375,28 +328,56 @@ for name in BUILDINGS + PROPS:
     print(name, info, file=sys.stderr)
 
 # ---------- 天际线 ----------
-sky = np.asarray(Image.open(os.path.join(SRC, 'skyline.png')).convert('RGB'), dtype=np.float64) / 255
-H, W = sky.shape[:2]
-# 找雾里那条硬横线：行均值的竖向梯度最大的地方（只看下半部分）
-rowm = sky.mean((1, 2))
-g = np.abs(np.diff(ndimage.gaussian_filter1d(rowm, 1)))
-lo = H // 2
-line = lo + int(np.argmax(g[lo:H - 4]))
-fade0 = line - 70  # 从横线上方 70px 开始渐隐，到横线前完全透明
-ys = np.arange(H)[:, None]
-alpha = np.clip((line - 6 - ys) / (line - 6 - fade0), 0, 1)
-alpha = alpha * alpha * (3 - 2 * alpha)
-alpha = np.repeat(alpha, W, 1)
-keep = line + 2
-arr = np.dstack([sky[:keep], alpha[:keep]])
-im = Image.fromarray((arr * 255 + 0.5).astype(np.uint8), 'RGBA')
-im = im.convert('RGBa').resize((1680, round(keep * 1680 / W)), Image.LANCZOS).convert('RGBA')
-im.save(os.path.join(OUT, 'skyline.webp'), 'WEBP', quality=88, method=6)
-top = (sky[:6].mean((0, 1)) * 255).round().astype(int).tolist()
-fog = (sky[fade0 - 10:fade0].mean((0, 1)) * 255).round().astype(int).tolist()
-below = (sky[line + 8:line + 40].mean((0, 1)) * 255).round().astype(int).tolist()
-meta['skyline'] = {'w': im.width, 'h': im.height, 'top': top, 'fog': fog, 'below': below, 'line': line / H}
-print('skyline line at', line, 'top', top, 'fog', fog, file=sys.stderr)
+TOKYO = os.path.join(SRC, 'skyline_tokyo.png')
+if os.path.exists(TOKYO):
+    # 东京远景：单张图，底部已经做好透明渐隐。烘一层淡蓝紫薄雾 + 轻微模糊 + 降对比，让它不像照片、和蓝调时刻统一
+    src = Image.open(TOKYO).convert('RGBA')
+    src = src.convert('RGBa').resize((2400, round(src.height * 2400 / src.width)), Image.LANCZOS).convert('RGBA')
+    arr = np.asarray(src, dtype=np.float64) / 255
+    c, a = arr[..., :3], arr[..., 3]
+    H, W = a.shape
+    mist = np.array([118, 122, 178]) / 255                      # 淡蓝紫
+    pm = np.dstack([c * a[..., None], a])
+    pm = np.stack([ndimage.gaussian_filter(pm[..., k], 1.1) for k in range(4)], -1)   # 轻微模糊（预乘，边缘不发黑）
+    a = pm[..., 3]; c = np.where(a[..., None] > 1e-4, pm[..., :3] / np.maximum(a, 1e-4)[..., None], 0)
+    L = c @ np.array([0.2126, 0.7152, 0.0722])
+    mean = np.average(L, weights=a + 1e-6)
+    c = mean + (c - mean) * 0.78                                # 降对比
+    ys = np.linspace(0, 1, H)[:, None, None]
+    c = c + (mist - c) * (0.22 + 0.28 * ys)                     # 越靠下雾越浓（和下面的雾带接上）
+    c = np.clip(c, 0, 1)
+    im = Image.fromarray((np.dstack([c, a]) * 255 + 0.5).astype(np.uint8), 'RGBA')
+    im.save(os.path.join(OUT, 'skyline.webp'), 'WEBP', quality=88, method=6)
+    rows = np.nonzero(a.max(1) > 0.98)[0]
+    lo_row = rows.max() if len(rows) else H // 2                # 最后一行完全不透明的地方 ≈ 渐隐开始
+    band = slice(max(lo_row - 20, 0), lo_row + 1)
+    top = (c[:6].mean((0, 1)) * 255).round().astype(int).tolist()
+    fog = (c[band].reshape(-1, 3)[a[band].ravel() > 0.5].mean(0) * 255).round().astype(int).tolist()
+    meta['skyline'] = {'w': im.width, 'h': im.height, 'top': top, 'fog': fog, 'below': fog, 'line': 1.0, 'tokyo': True}
+    print('tokyo skyline', im.size, 'top', top, 'fog', fog, file=sys.stderr)
+else:
+    sky = np.asarray(Image.open(os.path.join(SRC, 'skyline.png')).convert('RGB'), dtype=np.float64) / 255
+    H, W = sky.shape[:2]
+    # 找雾里那条硬横线：行均值的竖向梯度最大的地方（只看下半部分）
+    rowm = sky.mean((1, 2))
+    g = np.abs(np.diff(ndimage.gaussian_filter1d(rowm, 1)))
+    lo = H // 2
+    line = lo + int(np.argmax(g[lo:H - 4]))
+    fade0 = line - 70  # 从横线上方 70px 开始渐隐，到横线前完全透明
+    ys = np.arange(H)[:, None]
+    alpha = np.clip((line - 6 - ys) / (line - 6 - fade0), 0, 1)
+    alpha = alpha * alpha * (3 - 2 * alpha)
+    alpha = np.repeat(alpha, W, 1)
+    keep = line + 2
+    arr = np.dstack([sky[:keep], alpha[:keep]])
+    im = Image.fromarray((arr * 255 + 0.5).astype(np.uint8), 'RGBA')
+    im = im.convert('RGBa').resize((1680, round(keep * 1680 / W)), Image.LANCZOS).convert('RGBA')
+    im.save(os.path.join(OUT, 'skyline.webp'), 'WEBP', quality=88, method=6)
+    top = (sky[:6].mean((0, 1)) * 255).round().astype(int).tolist()
+    fog = (sky[fade0 - 10:fade0].mean((0, 1)) * 255).round().astype(int).tolist()
+    below = (sky[line + 8:line + 40].mean((0, 1)) * 255).round().astype(int).tolist()
+    meta['skyline'] = {'w': im.width, 'h': im.height, 'top': top, 'fog': fog, 'below': below, 'line': line / H}
+    print('skyline line at', line, 'top', top, 'fog', fog, file=sys.stderr)
 
 # ---------- 地面石材（缩小，页面上用代码调色、画砖缝） ----------
 st = Image.open(os.path.join(SRC, 'stone.png')).convert('RGB').resize((512, 512), Image.LANCZOS)

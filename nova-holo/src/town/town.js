@@ -7,7 +7,8 @@ const ASSET = new URL('../../assets/town/cut/', import.meta.url).href;
 
 // ---------- 网格 ----------
 const TW = 128, TH = 64, HX = TW / 2, HY = TH / 2;
-const N = 18;                       // 18 × 18 格
+const NB = 18;                      // 街区本身 18 × 18 格（地块、道路、广场都在这里面；镜头边界按它算）
+const N = 24;                       // 地面往镜头这一侧（i、j 大的两条边）多铺 6 格，再渐隐进雾里：拖到最下面也不露空
 const P = (i, j) => ({ x: (i - j) * HX, y: (i + j) * HY });
 const toGrid = (x, y) => ({ i: (x / HX + y / HY) / 2, j: (y / HY - x / HX) / 2 });
 const isRoad = (i, j) => i === 7 || i === 8 || j === 7 || j === 8;
@@ -47,7 +48,7 @@ const LAYERS = {
   fog: { k: 0.45, z: 0.5 },
   bg: { k: 0.6, z: 0.65 },
 };
-const LEAN_PER_FLOOR = 0.0075;  // 楼顶比楼底多偏移：每层 0.75%，6 层楼 4.5%，1 层便利店 0.75%
+const LEAN_PER_FLOOR = 0.0075;  // 道具顶比底多偏移：每「层」0.75%（只用于道具；楼的图片不做任何倾斜变形）
 const PROP_FLOORS = { tree: 1.4, lamp: 1.4, vending: 0.6, bikes: 0.3, fountain: 0.4 }; // 道具按「相当于几层楼高」算
 const POP_ZOOM = 0.035;         // 楼和道具比地面多放大的指数：放大一倍约多 2.5%
 
@@ -57,9 +58,11 @@ function streetProps() {
   const lines = [
     // i = 10.6 / 11.8 / 16.3：这几棵树和灯挪开，让出 (12,4) 地块正前方，不压在地块上
     { fixed: 'j', side: -1, along: [1.5, 3.5, 10.6, 11.8, 16.3], first: 0 },
-    { fixed: 'j', side: +1, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 1 },
-    { fixed: 'i', side: -1, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 1 },
-    { fixed: 'i', side: +1, along: [1.5, 3.5, 11.5, 13.5, 15.5], first: 0 },
+    // 楼后面的人行道：底座被前面的楼挡住、上半截又从楼顶冒出来的道具（看起来像立在楼顶上），挪到底座看得见的位置
+    //   白瓷砖楼后的路灯 i 1.5 → 5.3（路口那头）；书店后的路灯 j 1.5 → 5.0；便利店后的树 j 11.5 → 12.4
+    { fixed: 'j', side: +1, along: [5.3, 3.5, 11.5, 13.5, 15.5], first: 1 },
+    { fixed: 'i', side: -1, along: [5.0, 3.5, 11.5, 13.5, 15.5], first: 1 },
+    { fixed: 'i', side: +1, along: [1.5, 3.5, 12.4, 13.5, 15.5], first: 0 },
   ];
   // 坐标是道具的落地中心：树池（半边约 0.2 格）整个落在人行道上、离路缘石留一点缝；灯杆贴着路缘
   const V = { tree: { '-1': 6.72, '1': 9.28 }, lamp: { '-1': 6.82, '1': 9.18 } };
@@ -120,7 +123,8 @@ async function boot() {
 // =====================================================================
 // 地面（一张预渲染的画布，坐标系 = 世界单位 × R）
 // =====================================================================
-const GX0 = -N * HX, GW = N * TW, GH = N * TH; // 世界里地面的外接矩形
+// 地面画布：只覆盖镜头可能看到的范围（菱形往前延伸的部分在左右两侧会超出镜头边界，裁掉，画布不比原来大）
+const GX0 = -1104, GW = 2208, GH = 1264;        // 世界里地面画布的矩形（x: GX0..GX0+GW，y: 0..GH）
 const FOG_SKIRT = [40, 290];                     // 雾裙从这个世界 y 开始变浓，到这里完全是雾
 function drawGround(props) {
   const dpr = window.devicePixelRatio || 1;
@@ -196,7 +200,7 @@ function drawGround(props) {
   g.fillStyle = 'rgba(255,255,255,.025)';
   for (const c of [7.3, 7.7, 8.3, 8.7]) { g.fillRect(0, c - 0.08, N, 0.16); g.fillRect(c - 0.08, 0, 0.16, N); }
   // 修补痕迹：深浅不一的补丁块，边缘略不规则，外面一圈细的接缝
-  for (let k = 0; k < 26; k++) {
+  for (let k = 0; k < 35; k++) {
     const along = sr() * N, lane = 7 + 0.15 + sr() * 1.5, horiz = sr() < 0.5;
     const L = 0.25 + sr() * 0.9, Wd = 0.18 + sr() * 0.45;
     const q = [[0, 0], [L, 0], [L, Wd], [0, Wd]].map(([u, v]) => [u + (sr() - 0.5) * 0.06, v + (sr() - 0.5) * 0.06]);
@@ -208,7 +212,7 @@ function drawGround(props) {
     g.strokeStyle = 'rgba(10,12,18,.35)'; g.lineWidth = 0.012; g.stroke();
   }
   // 湿润感：大片很淡的冷色反光斑
-  for (let k = 0; k < 40; k++) {
+  for (let k = 0; k < 53; k++) {
     const horiz = sr() < 0.5, along = sr() * N, lane = 7.1 + sr() * 1.8;
     const [ci, cj] = horiz ? [along, lane] : [lane, along];
     const rg = g.createRadialGradient(ci, cj, 0, ci, cj, 0.3 + sr() * 0.5);
@@ -310,7 +314,7 @@ function drawGround(props) {
     lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(0.5, 'rgba(0,0,0,.6)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = lg; g.fillRect(-1, -1, N + 2, N + 2);   // 比菱形大一圈：菱形边上抗锯齿的半透明像素也要擦掉，否则会留一道细亮线
   };
-  fade(0, 0, 1.2, 0); fade(0, 0, 0, 1.2); fade(N, 0, N - 3.2, 0); fade(0, N, 0, N - 3.2);
+  fade(0, 0, 1.2, 0); fade(0, 0, 0, 1.2); fade(N, 0, N - 2.4, 0); fade(0, N, 0, N - 2.4);
   g.restore();
   // 11) 雾裙：地面画布里所有透明的地方（地图外、渐隐的边）从世界 y=FOG_SKIRT[0] 往下渐渐填满雾色。
   //     拖到左右两边时，0.3 / 0.6 倍速的远景会滑到地图后面更低的位置，没有这层就会从地图边外「漏」出来，楼像浮在天上
@@ -615,7 +619,7 @@ function placeBuildings() {
     const left = bx - m.ax * W, top = by - m.ay * H;
     const base = lot.b.startsWith('conbini') ? signedConbini(lot.b) : IMG[lot.b];
     const o = makeObj({ src: base, left, top, w: W, h: H, cls: 'tw-bld', fp: { i0: lot.i, i1: lot.i + 2, j0: lot.j, j1: lot.j + 2 },
-      bx, by, lean: LEAN_PER_FLOOR * SHOPS[lot.b].floors });
+      bx, by });                                     // 楼：只平移 + 等比缩放，不倾斜
     if (IMG[lot.b + '.lit']) {
       const lit = asImg(bloomed(IMG[lot.b + '.lit'], { near: 0.9, wide: 0.6 }), IMG[lot.b + '.lit'].src);   // 灯光层 + 预先模糊好的辉光（垫在窗户下面，窗形不糊）
       lit.className = 'tw-lit';
@@ -730,7 +734,7 @@ function alphaMask(src) {
   try { const d = x.getImageData(0, 0, mw, mh).data; const m = new Uint8Array(mw * mh); for (let k = 0; k < m.length; k++) m[k] = d[k * 4 + 3]; return { mw, mh, m }; } catch { return null; }
 }
 
-// 便利店：招牌位置用代码写店名「ほしマート」（贴在橙色条纹的门头上，跟着墙面的等距斜度）
+// 便利店：招牌位置用代码写店名「ほしマート」（贴在绿白条纹的门头上，跟着墙面本来的斜度；配色取素材条纹的青绿）
 const SIGNS = {
   conbini: [
     { u0: 96, u1: 268, v0: 133, v1: 170, slope: 0.4407, lit: 1 },
@@ -746,22 +750,18 @@ function signedConbini(name) {
   base.getContext('2d').drawImage(src, 0, 0);
   const sign = document.createElement('canvas'); sign.width = src.width; sign.height = src.height;
   const g = sign.getContext('2d');
-  // 招牌坐标是按透视校正前的图量的；素材校正时左右两面墙各自竖向错切过（town-meta 里的 warp），这里跟着换算：
-  //   x' = k·x + bx，y' = k·y + by + ds·k·(x − xc0)
-  const wp = META[name].warp || { k: 1, bx: 0, by: 0, xc0: 0, dsL: 0, dsR: 0 };
   for (const s of SIGNS[name]) {
     g.save();
-    const ds = s.slope > 0 ? wp.dsL : wp.dsR;
-    g.setTransform(wp.k, wp.k * (s.slope + ds), 0, wp.k, wp.bx, wp.by - ds * wp.k * wp.xc0);   // 墙面坐标：横向沿墙，竖直不变
+    g.setTransform(1, s.slope, 0, 1, 0, 0);   // 字和牌子画在墙面坐标里：横向沿墙，竖直不变（招牌是新画的，楼的图片本身不变形）
     const w = s.u1 - s.u0, h = s.v1 - s.v0, L = s.lit;
     const panel = g.createLinearGradient(0, s.v0, 0, s.v1);
     panel.addColorStop(0, `rgb(${255 * L | 0},${250 * L | 0},${242 * L | 0})`); panel.addColorStop(1, `rgb(${236 * L | 0},${228 * L | 0},${216 * L | 0})`);
     g.fillStyle = panel; g.fillRect(s.u0, s.v0, w, h);
-    g.fillStyle = `rgb(${236 * L | 0},${124 * L | 0},${48 * L | 0})`;     // 上下两道橙边
+    g.fillStyle = `rgb(${70 * L | 0},${176 * L | 0},${162 * L | 0})`;     // 上下两道青绿边（和素材条纹同色）
     g.fillRect(s.u0, s.v0, w, h * 0.12); g.fillRect(s.u0, s.v1 - h * 0.12, w, h * 0.12);
     g.font = `800 ${Math.round(h * 0.56)}px "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans CJK JP","Yu Gothic","PingFang SC",system-ui,sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = `rgb(${226 * L | 0},${106 * L | 0},${34 * L | 0})`;
+    g.fillStyle = `rgb(${24 * L | 0},${128 * L | 0},${116 * L | 0})`;
     const tx = s.u0 + w / 2, ty = s.v0 + h / 2 + 1;
     g.fillText('★ ほしマート', tx, ty, w * 0.9);
     g.restore();
@@ -915,7 +915,9 @@ function startFountain() {
 // 视图：平移 / 缩放 / 边界 / 天际线视差
 // =====================================================================
 const V = { s: 0.5, tx: 0, ty: 0, vw: 0, vh: 0, minS: 0.3, maxS: 1.7 };
-const BOUND = { x0: -N * HX * 0.86, x1: N * HX * 0.86, y0: -640, y1: N * TH };
+const BOUND = { x0: -NB * HX * 0.86, x1: NB * HX * 0.86, y0: -640, y1: NB * TH };
+// 屏幕左下、右下角不能越过地面前方两条边（i 或 j 到 FRONT_J 就开始进入渐隐）：左右拖、缩小时自动把画面往上收
+const FRONT_J = N - 2.4;          // = 前沿渐隐开始的地方（再往外地面开始变透明）
 const SKY_ANCHOR_Y = 40;
 const FOG_ANCHOR_Y = 30, FOG_H = 240;   // 只留渐变那一段：下面实心的雾和页面底色一样，不用另占一层
 const BG_ANCHOR_Y = 40;
@@ -924,7 +926,8 @@ let skyOff = { s: 1 }, rafPending = false, idleTimer = 0;
 
 function measure() {
   V.vw = $town.clientWidth; V.vh = $town.clientHeight;
-  V.minS = Math.max(V.vw / (BOUND.x1 - BOUND.x0), V.vh / (BOUND.y1 - BOUND.y0));
+  // 最小缩放：宽度不超出边界；而且画面居中时下面两个角还落在地面上（底边 ≤ 前沿 − 宽/4，顶边 ≥ BOUND.y0）
+  V.minS = Math.max(V.vw / (BOUND.x1 - BOUND.x0), V.vh / (BOUND.y1 - BOUND.y0), (V.vw / 4 + V.vh) / (FRONT_J * TH - BOUND.y0));
   V.maxS = Math.max(1.7, V.minS * 1.2);
 }
 function clampView() {
@@ -935,11 +938,20 @@ function clampView() {
   };
   V.tx = fit(V.tx, V.vw, BOUND.x0, BOUND.x1);
   V.ty = fit(V.ty, V.vh, BOUND.y0, BOUND.y1);
+  // 前方两条边是斜的：屏幕左下角 (xl, yb) 要满足 j ≤ FRONT_J，右下角 (xr, yb) 要满足 i ≤ FRONT_J
+  //   j = (y/HY − x/HX)/2 ≤ J  ⇔  y ≤ 2J·HY + x·HY/HX
+  const xl = -V.tx / V.s, xr = (V.vw - V.tx) / V.s;
+  const yMax = Math.min(2 * FRONT_J * HY + xl * HY / HX, 2 * FRONT_J * HY - xr * HY / HX);
+  const yb = (V.vh - V.ty) / V.s;
+  if (yb > yMax) V.ty = Math.min(V.vh - yMax * V.s, -BOUND.y0 * V.s);
 }
 function setupView() {
   measure();
-  V.s = clamp(Math.min(V.vw / 1250, V.vh / 820), V.minS, 1.0);
-  const cx = 40, cy = 560;                    // 默认看路口和广场
+  // 默认镜头：整片街区（所有楼和道具的外框）放在画面正中，四周留一点边
+  const r = objs.reduce((b, o) => ({ x0: Math.min(b.x0, o.left), x1: Math.max(b.x1, o.left + o.w), y0: Math.min(b.y0, o.top), y1: Math.max(b.y1, o.top + o.h) }),
+    { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 });
+  V.s = clamp(Math.min(V.vw / ((r.x1 - r.x0) * 1.06), V.vh / ((r.y1 - r.y0) * 1.1)), V.minS, 1.0);
+  const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
   V.tx = V.vw / 2 - cx * V.s; V.ty = V.vh / 2 - cy * V.s;
   clampView();
   skyOff = { s: V.s };
