@@ -1115,7 +1115,7 @@ html[data-studio-light="day"] .stage-backdrop-light {
   box-shadow:
     inset 0 0 0 4px rgba(255, 255, 255, 0.03),
     0 24px 42px -14px rgba(0, 0, 0, 0.65);
-  transition: box-shadow 0.28s var(--ease-out), border-color 0.28s var(--ease-out);
+  transition: border-color 0.28s var(--ease-out);
 }
 
 .card-back-guilloche {
@@ -1174,26 +1174,33 @@ html[data-studio-light="day"] .stage-backdrop-light {
   bottom: 11.5%;
 }
 
-/* 悬念未翻开时的稀有度边缘光环 */
+/* 悬念未翻开时的稀有度边缘光环：光环画在卡边（卡背后面一层）的伪元素上，只用 opacity 淡入 / 脉冲，不逐帧重画阴影 */
 .card.settled.unrevealed:not(.rarity-common) .card-back {
   border-color: var(--aura-color);
-  box-shadow:
-    0 0 0 1px var(--aura-color),
-    0 0 26px 3px var(--aura-color),
-    0 26px 42px -14px rgba(0, 0, 0, 0.72);
 }
-
-.card.settled.unrevealed.rarity-secret .card-back {
+.card-edge:nth-child(-n + 2)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.32s var(--ease-out);
+  box-shadow: 0 0 0 1px var(--aura-color), 0 0 26px 3px var(--aura-color);
+}
+.card.settled.unrevealed:not(.rarity-common) .card-edge:nth-child(1)::after { opacity: 1; }
+/* 秘藏：粉、青两圈光交替（两个图层互相淡入淡出） */
+.card.rarity-secret .card-edge:nth-child(1)::after { box-shadow: 0 0 0 1.5px #ff66dc, 0 0 34px 6px rgba(255, 92, 214, 0.82); }
+.card.rarity-secret .card-edge:nth-child(2)::after { box-shadow: 0 0 0 1.5px #5ce6ff, 0 0 38px 8px rgba(92, 230, 255, 0.86); }
+.card.settled.unrevealed.rarity-secret .card-edge:nth-child(-n + 2)::after {
+  will-change: opacity;
   animation: secret-back-pulse 1.5s linear infinite;
 }
+.card.settled.unrevealed.rarity-secret .card-edge:nth-child(2)::after { animation-delay: -0.75s; }
 
 @keyframes secret-back-pulse {
-  0%, 100% {
-    box-shadow: 0 0 0 1.5px #ff66dc, 0 0 34px 6px rgba(255, 92, 214, 0.82), 0 26px 42px -14px rgba(0, 0, 0, 0.75);
-  }
-  50% {
-    box-shadow: 0 0 0 1.5px #5ce6ff, 0 0 38px 8px rgba(92, 230, 255, 0.86), 0 26px 42px -14px rgba(0, 0, 0, 0.75);
-  }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
 }
 
 .card.settled.unrevealed.hovered .card-back-crest {
@@ -2155,7 +2162,7 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
 @media (prefers-reduced-motion: reduce) {
   .pack.tearing .mascot-slot,
   .pack-aura.god-mode,
-  .card.settled.unrevealed.rarity-secret .card-back,
+  .card.settled.unrevealed.rarity-secret .card-edge::after,
   .stage.impact-ultra,
   .stage.impact-secret {
     animation: none;

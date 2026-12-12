@@ -1,6 +1,6 @@
 import { PACK_BRAND, PACK_THEMES, RARITY_META, MASCOT_CONFIG, CARD_POOL } from './cards-config.js';
 import { createSoundController } from './sound.js';
-import { styleClass, faceVars, depthHtml, popHtml, surfaceHtml, signHtml, writeSign, rollSigned } from './card-style.js';
+import { styleClass, faceVars, depthHtml, popHtml, surfaceHtml, signHtml, writeSign, rollSigned, bodyOf, microHtml } from './card-style.js';
 
 const $ = (sel) => document.querySelector(sel);
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -1074,9 +1074,12 @@ const smoothStep = (a, b, x) => {
   return k * k * (3 - 2 * k);
 };
 
-function buildCardBackMarkup() {
+// 厚框金属卡（金 / 黑）的卡背是整块金属：同一套星盘压纹，金卡是拉丝金上的暗纹，黑卡是哑光烫黑；外圈一圈防伪微缩字
+function buildCardBackMarkup(def) {
+  const metal = def && bodyOf(def) === 'thick';
   return (
-    `<div class="card-back" aria-hidden="true">` +
+    `<div class="card-back${metal ? ' metal-back' : ''}" aria-hidden="true">` +
+    (metal ? `<i class="mb-brush"></i><i class="mb-tex"></i>${microHtml(def)}<i class="mb-sheen"></i>` : '') +
     `<svg class="card-back-guilloche" viewBox="0 0 200 280" aria-hidden="true">` +
     `<rect x="14" y="14" width="172" height="252" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.26" stroke-width="0.9"/>` +
     `<rect x="20" y="20" width="160" height="240" rx="7" fill="none" stroke="currentColor" stroke-opacity="0.14" stroke-width="0.65" stroke-dasharray="2.5 3"/>` +
@@ -1097,7 +1100,7 @@ function buildCardBackMarkup() {
 
 function buildCardMarkup(cardDef, { foilVariant = null, showNew = false, signed = false } = {}) {
   const edges = '<i class="card-edge"></i><i class="card-edge"></i><i class="card-edge"></i>';
-  const back = buildCardBackMarkup();
+  const back = buildCardBackMarkup(cardDef);
   const stampHtml = foilVariant ? `<span class="foil-stamp">${foilVariant.label}</span>` : '';
   const newHtml = showNew ? `<span class="new-badge">NEW</span>` : `<span class="new-badge" hidden>NEW</span>`;
 
@@ -1120,7 +1123,7 @@ function buildCardMarkup(cardDef, { foilVariant = null, showNew = false, signed 
       : `<div class="art-window"><i class="art-vignette"></i><i class="art-floor-shadow"></i></div>`) +
     `<i class="foil-holo"></i>` +
     `<i class="foil-glare"></i>` +
-    surfaceHtml() +
+    surfaceHtml(cardDef) +
     (signed ? signHtml(cardDef) : '') +
     `<i class="cs-reveal"></i>` +
     `<div class="card-plaque">` +
@@ -1230,7 +1233,7 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
     `${def.name}，${def.rarityLabel}${foilVariant ? ' · ' + foilVariant.label : ''}${signed ? ' · 签名卡' : ''}，编号 ${def.serial}。点击可放大检视。`
   );
 
-  cardObj.flip.configure(rank >= 4 ? 0.58 : 0.44, 0.25);
+  cardObj.flip.configure(rank >= 4 ? 0.42 : 0.36, 0.25); // 翻面 0.36–0.42 秒，带一点回弹
   cardObj.flip.to = 0;
 
   if (!prefersReducedMotion) {
@@ -1289,6 +1292,7 @@ function spawnPackCards() {
       idx,
       slot: entries.length - 1 - idx,
       faceEl: el.querySelector('.card-face'),
+      metalBack: !!el.querySelector('.metal-back'),
       newBadgeEl: el.querySelector('.new-badge'),
       eyes: [...el.querySelectorAll('.rig-eye')],
       nextBlink: clockSec + rand(0.8, 3.2),
@@ -1421,7 +1425,7 @@ function stepCardOrbit(c) {
   if (u === 1) {
     c.phase = 'fanned';
     c.el.classList.add('settled');
-    for (const k of Object.keys(p)) p[k].configure(0.5, 0.22);
+    for (const k of Object.keys(p)) p[k].configure(0.4, 0.22);
     sound.call('cardLand', c.slot);
     scheduleCardAutoFlipIfCommon(c);
   }
@@ -2353,6 +2357,11 @@ function tick(nowMs) {
     }
     c.el.style.zIndex = String(zoomedCard === c ? 20 : c.elevated ? 10 : c.phase === 'orbit' || isPortraitLayout ? c.depthRank : cards.length - c.idx);
 
+    if (c.phase === 'fanned' && !c.frontShown && c.metalBack) {
+      // 金属卡背的柔和扫光也跟着倾斜走
+      const nx = (Math.round(clamp(tiltRy / 24, -1, 1) * 40) / 40).toFixed(3);
+      if (nx !== c.bnx) { c.bnx = nx; c.el.style.setProperty('--nx', nx); }
+    }
     if (c.phase === 'fanned' && c.frontShown) {
       const nx = clamp(tiltRy / 24, -1, 1);
       const ny = clamp(rx / 24, -1, 1);

@@ -155,7 +155,17 @@ function route() {
   let k = (location.hash || '#pull').slice(1);
   if (k === 'collection') k = 'hall'; // 旧链接
   const key = ['hall', 'home'].includes(k) ? k : 'pull';
-  document.documentElement.dataset.novaView = key;
+  const html = document.documentElement;
+  const prev = html.dataset.novaView;
+  html.dataset.novaView = key;
+  // 换界面：新界面用 transform + opacity 淡入上浮（0.38 秒），不动布局属性
+  if (prev && prev !== key && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    html.classList.remove('nv-enter');
+    void html.offsetWidth;
+    html.classList.add('nv-enter');
+    clearTimeout(route.t);
+    route.t = setTimeout(() => html.classList.remove('nv-enter'), 420);
+  }
   nav.querySelectorAll('a').forEach((a) =>
     a.dataset.k === key ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'),
   );

@@ -3,6 +3,7 @@
    外框环的位置由各处自己给：--ri-t 上、--ri-x 左右、--ri-b 下（画窗离卡边的距离）。
    这一层是「轻量版」：抽卡卡面和展馆列表都用它；展馆点开大图时，光泽由 WebGL 接替（.gl-on 时隐藏这里的光）。 */
 .cs {
+  --tex: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22 fill=%22none%22 stroke=%22%23000%22%3E%3Cpath d=%22M0 20 20 0 40 20 20 40Z M10 10 30 30 M30 10 10 30%22 stroke-width=%22.45%22/%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%223%22 stroke-width=%22.35%22/%3E%3Ccircle cx=%220%22 cy=%220%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%2240%22 cy=%220%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%220%22 cy=%2240%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%2240%22 cy=%2240%22 r=%226.5%22 stroke-width=%22.5%22/%3E%3Cpath d=%22M5 27 9 24 13 26.5 15.5 31 M27 6 31 9.5 35 8%22 stroke-width=%22.4%22/%3E%3Cg fill=%22%23000%22 stroke=%22none%22%3E%3Ccircle cx=%225%22 cy=%2227%22 r=%22.9%22/%3E%3Ccircle cx=%229%22 cy=%2224%22 r=%22.7%22/%3E%3Ccircle cx=%2213%22 cy=%2226.5%22 r=%22.9%22/%3E%3Ccircle cx=%2215.5%22 cy=%2231%22 r=%22.6%22/%3E%3Ccircle cx=%2227%22 cy=%226%22 r=%22.8%22/%3E%3Ccircle cx=%2231%22 cy=%229.5%22 r=%22.9%22/%3E%3Ccircle cx=%2235%22 cy=%228%22 r=%22.6%22/%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%22.8%22/%3E%3C/g%3E%3C/svg%3E") 0 0 / 34px 34px;
   --nx: 0;
   --ny: 0;
   --fcx: 50%;
@@ -13,7 +14,7 @@
   --brush-mask: repeating-linear-gradient(90deg, #000 0 1px, rgba(0, 0, 0, .3) 1px 2.3px, #000 2.3px 3px, rgba(0, 0, 0, .1) 3px 4.9px, rgba(0, 0, 0, .75) 4.9px 5.6px, rgba(0, 0, 0, .18) 5.6px 7.7px);
 }
 /* 这几个量引用了 --nx / 画窗位置 / 脸的位置，要在用到它们的元素上算（自定义属性在声明处求值） */
-.cs-brush, .cs-holo, .cs-prism, .cs-glint, .cs-dust {
+.cs-brush, .cs-holo, .cs-prism, .cs-glint, .cs-dust, .cs-tex {
   --face-hole: radial-gradient(22% 14% at var(--fcx) var(--fcy), transparent 50%, #000 100%);
   /* 外框环（整张减去画窗） */
   --ring: linear-gradient(#000 0 0), linear-gradient(#000 0 0) var(--ri-x, 6%) var(--ri-t, 5%) / calc(100% - 2 * var(--ri-x, 6%)) calc(100% - var(--ri-t, 5%) - var(--ri-b, 8%)) no-repeat;
@@ -22,25 +23,52 @@
 }
 /* 外框材质按等级：普通哑光纸、精良 / 镭射银色竖拉丝、2.5D 金、3D 黑金 */
 .cs.t-common { --cs-metal: linear-gradient(160deg, #cfccc5, #bdbab3 55%, #c7c4bd); --cs-tint: 255, 255, 255; }
-.cs:is(.t-rare, .t-holo) { --cs-metal: linear-gradient(90deg, #c4c8cf, #a9aeb7 18%, #d8dbe0 37%, #9ea3ad 58%, #cdd0d6 79%, #a4a9b2); --cs-tint: 255, 255, 255; }
-.cs.t-ultra { --cs-metal: linear-gradient(90deg, #c4973f, #ecd28c 20%, #b2873a 41%, #f1da98 62%, #a87b2f 82%, #dcbb68); --cs-tint: 255, 236, 190; }
-.cs.t-secret { --cs-metal: linear-gradient(90deg, #1c1b21, #2c2a33 22%, #131217 45%, #26242c 70%, #16151a); --cs-tint: 255, 226, 160; }
+.cs:is(.t-rare, .t-holo) { --cs-metal: linear-gradient(115deg, #b7bcc4, #d2d5db 28%, #c3c7ce 48%, #aab0b9 72%, #c5c8ce); --cs-tint: 255, 255, 255; }
+/* 金：底色是柔和的大片明暗过渡（不再是一条条硬色块），竖拉丝另外叠 */
+.cs.t-ultra { --cs-metal: linear-gradient(115deg, #b78a3b, #d6b264 26%, #e5c77c 44%, #cfa654 62%, #ae8136 84%, #c39a4b); --cs-tint: 255, 236, 190; }
+/* 黑：哑光烫黑，几乎没有明暗，靠底纹和扫光出一点反光 */
+.cs.t-secret { --cs-metal: linear-gradient(160deg, #1f1e24, #17161b 45%, #1c1b21 70%, #141318); --cs-tint: 255, 226, 160; }
 
-.cs-brush, .cs-holo, .cs-prism, .cs-glint, .cs-dust, .cs-reveal { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; display: none; }
+.cs-brush, .cs-holo, .cs-prism, .cs-glint, .cs-dust, .cs-reveal, .cs-tex, .cs-micro { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; display: none; }
 
 /* ---------- 竖拉丝金属：平时只看得出很淡的竖纹 ---------- */
 .cs:not(.t-common) .cs-brush { display: block; z-index: 3; background: var(--brush-tex); mix-blend-mode: overlay; opacity: .85;
   -webkit-mask: var(--ring); -webkit-mask-composite: xor; mask: var(--ring); mask-composite: exclude; }
 /* 全金属薄卡：整张都是拉丝金属（人物印在金属上，脸附近不拉丝） */
+.cs.t-secret .cs-brush { opacity: .3; }
 .cs.b-metal .cs-brush { display: block; -webkit-mask: var(--face-hole); mask: var(--face-hole); opacity: .7; }
 
-/* ---------- 锐利高光：一道很窄的竖光带，扫过时只有拉丝纹路一条条亮起 ---------- */
+/* ---------- 外框底纹：很淡的细密几何暗纹 + 星图连线（像证券印刷的底纹），扫光经过时纹路微微亮起 ---------- */
+/* 底纹贴图（--tex）声明在 .cs 上：外框和金属卡背共用 */
+.cs:not(.t-common) .cs-tex { display: block; z-index: 2;
+  background: linear-gradient(100deg, transparent calc(var(--gx) - 26%), rgba(var(--cs-tint), var(--tex-sheen, .35)) var(--gx), transparent calc(var(--gx) + 26%)), var(--tex-ink, rgba(30, 34, 44, .3));
+  -webkit-mask: var(--tex), var(--ring); -webkit-mask-composite: source-in, xor;
+  mask: var(--tex), var(--ring); mask-composite: intersect, exclude; }
+.cs.t-ultra .cs-tex { --tex-ink: rgba(96, 60, 12, .34); --tex-sheen: .45; }
+/* 烫黑：暗纹比底色略亮、略有光泽，转动时扫光让纹路泛出一点暖色 */
+.cs.t-secret .cs-tex { --tex-ink: rgba(255, 245, 225, .085); --tex-sheen: .22; }
+.cs.b-metal .cs-tex { display: none; }
+
+/* ---------- 防伪微缩字：外框最外侧一圈，透明度 12–14% ---------- */
+.cs-micro { --mt: calc(var(--bw, 0px) * .5); --mc: calc(var(--rad, 24px) * .8); opacity: .13; z-index: 3; }
+.cs:not(.t-common) .cs-micro { display: block; }
+.cs.t-secret .cs-micro { opacity: .14; }
+.cs-micro b { position: absolute; background-repeat: repeat-x; }
+.cs-micro b:nth-child(-n+2) { left: var(--mc); right: var(--mc); height: var(--mt); background-image: var(--mh); background-size: auto 56%; background-position: 0 55%; }
+.cs-micro b:nth-child(1) { top: calc(var(--mt) * .12); }
+.cs-micro b:nth-child(2) { bottom: calc(var(--mt) * .12); }
+.cs-micro b:nth-child(n+3) { top: var(--mc); bottom: var(--mc); width: var(--mt); background-image: var(--mv); background-repeat: repeat-y; background-size: 56% auto; background-position: 45% 0; }
+.cs-micro b:nth-child(3) { left: calc(var(--mt) * .12); }
+.cs-micro b:nth-child(4) { right: calc(var(--mt) * .12); }
+
+/* ---------- 柔和扫光：一道宽的渐变光带随角度扫过外框，拉丝纹路跟着微微亮起（没有硬边） ---------- */
 .cs:not(.t-common) .cs-glint { display: block; z-index: 4; mix-blend-mode: plus-lighter;
   background:
-    linear-gradient(90deg, transparent calc(var(--gx) - 0.6%), rgba(var(--cs-tint), .95) var(--gx), transparent calc(var(--gx) + 0.6%)),
-    linear-gradient(90deg, transparent calc(var(--gx) - 7%), rgba(var(--cs-tint), .5) var(--gx), transparent calc(var(--gx) + 7%));
+    linear-gradient(100deg, transparent calc(var(--gx) - 9%), rgba(var(--cs-tint), .32) var(--gx), transparent calc(var(--gx) + 9%)),
+    linear-gradient(100deg, transparent calc(var(--gx) - 24%), rgba(var(--cs-tint), .2) var(--gx), transparent calc(var(--gx) + 24%));
   -webkit-mask: var(--brush-mask), var(--ring); -webkit-mask-composite: source-in, xor;
   mask: var(--brush-mask), var(--ring); mask-composite: intersect, exclude; }
+.cs.t-secret .cs-glint { opacity: .55; }
 /* 遮罩从最底层往上合成：A op1 (B op2 (C op3 D))。外框环 = 整张 exclude 画窗 */
 .cs.b-metal .cs-glint { -webkit-mask: var(--brush-mask); mask: var(--brush-mask); opacity: .8; }
 .cs.b-prism .cs-glint { opacity: .6; }
@@ -80,10 +108,14 @@
   opacity: calc(.25 + .75 * max(var(--nx), calc(var(--nx) * -1)));
   -webkit-mask: var(--face-hole); mask: var(--face-hole); }
 
-/* ---------- 视差层 ---------- */
-.cs-depth { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
-.cs-l { position: absolute; inset: 0; background: 50% 28% / cover no-repeat; -webkit-mask: 50% 28% / cover no-repeat; mask: 50% 28% / cover no-repeat; will-change: transform; }
-.cs-bg { inset: -3%; -webkit-mask: none; mask: none; }
+/* ---------- 视差层 ----------
+   所有层都在画窗（.cs-depth，overflow:hidden + clip-path 圆角）里面，只做 2D 平移，3D 只由卡片本身那一层做；
+   位移用像素，最多 4px：每层都比画窗大 6px 一圈，怎么斜都不会露出边。 */
+.cs-depth { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none;
+  clip-path: inset(0 round var(--rin, 0px)); -webkit-clip-path: inset(0 round var(--rin, 0px)); }
+.cs-l { position: absolute; inset: -6px; background: 50% 28% / cover no-repeat; -webkit-mask: 50% 28% / cover no-repeat; mask: 50% 28% / cover no-repeat; }
+.cs-char { inset: 0; } /* 人物层和底下那张平面图逐像素对齐，只在它上面挪 ≤2px */
+.cs-bg { -webkit-mask: none; mask: none; }
 .cs-aura { -webkit-mask: none; mask: none; background: radial-gradient(42% 36% at var(--fcx) calc(var(--fcy) + 14%), rgba(255, 226, 160, .55), rgba(200, 140, 255, .18) 55%, transparent 75%); mix-blend-mode: screen; }
 .cs-fg { -webkit-mask: none; mask: none; inset: -6%; mix-blend-mode: screen;
   background:
@@ -94,18 +126,15 @@
     radial-gradient(circle, rgba(255, 255, 255, .65) 0 1.2px, transparent 3.5px) 93% 34% / 8% 6% no-repeat,
     radial-gradient(60% 18% at 50% 104%, rgba(255, 255, 255, .22), transparent 70%); }
 .d-5 .cs-fg { background-size: 9% 7%, 12% 9%, 7% 5%, 6% 5%, 8% 6%, 100% 100%; }
-/* 2.5D：三层错位（背景慢、人物中、前景快） */
-.d-3 .cs-bg { transform: translate(calc(var(--nx) * -1.8%), calc(var(--ny) * 1.4%)); }
-.d-3 .cs-char { transform: translate(calc(var(--nx) * 1.1%), calc(var(--ny) * -.8%)); }
-.d-3 .cs-fg { transform: translate(calc(var(--nx) * 3.6%), calc(var(--ny) * -2.6%)); }
-/* 3D：更多层、错位更大，人物放在画窗外一层，可以探出画框 */
-.d-5 .cs-bg { transform: translate(calc(var(--nx) * -2.8%), calc(var(--ny) * 2.2%)) scale(1.02); }
-.d-5 .cs-aura { transform: translate(calc(var(--nx) * -.8%), calc(var(--ny) * .6%)); }
-.d-5 .cs-depth .cs-char { display: none; }
-.d-5 .cs-fg { transform: translate(calc(var(--nx) * 5.5%), calc(var(--ny) * -4%)); }
-.cs-pop { position: absolute; pointer-events: none; z-index: 2;
-  clip-path: inset(-16% -1% 0 -1% round 0); }
-.cs-pop .cs-char { transform-origin: 50% 85%; transform: translate(calc(var(--nx) * 2.4%), calc(-1.6% + var(--ny) * -1.6%)) scale(1.045); }
+/* 2.5D：背景慢、人物中、前景快（像素，≤4px） */
+.d-3 .cs-bg { transform: translate(calc(var(--nx) * -2px), calc(var(--ny) * 1.5px)); }
+.d-3 .cs-char { transform: translate(calc(var(--nx) * 1.5px), calc(var(--ny) * -1px)); }
+.d-3 .cs-fg { transform: translate(calc(var(--nx) * 3px), calc(var(--ny) * -2px)); }
+/* 3D：层更多、错位更大，但仍然不超过 4px，全部在画窗里 */
+.d-5 .cs-bg { transform: translate(calc(var(--nx) * -3px), calc(var(--ny) * 2.5px)); }
+.d-5 .cs-aura { transform: translate(calc(var(--nx) * -1px), calc(var(--ny) * .8px)); }
+.d-5 .cs-char { transform: translate(calc(var(--nx) * 2px), calc(var(--ny) * -1.5px)); }
+.d-5 .cs-fg { transform: translate(calc(var(--nx) * 4px), calc(var(--ny) * -3px)); }
 
 /* ---------- 签名：最上层，一笔一笔写出来，倾斜时只在笔画里闪一道光 ---------- */
 .cs-sign { display: none; position: absolute; z-index: 9; right: 10%; bottom: var(--sg-b, 24%); width: 44%; aspect-ratio: 2.1; pointer-events: none;
@@ -142,11 +171,38 @@
 /* ================= 抽卡揭晓的卡（.card）：版式不变，外框材质 / 光 / 款式按上面的规则 ================= */
 .card.cs { --ri-x: 6.4%; --ri-t: 4.8%; --ri-b: 4.8%; }
 .card.cs .card-face { background: var(--cs-metal); }
+.card.cs .cs-micro { --mt: 3.3cqw; --mc: 7cqw; }
+.card.cs .cs-tex { z-index: 1; }
 .card.cs :is(.cs-brush, .cs-holo, .cs-prism, .cs-glint, .cs-dust) { z-index: 2; }
-.card.cs .cs-pop { left: 6.4%; right: 6.4%; top: 4.8%; height: 58.6%; border-radius: 3.2cqw; }
 .card.cs .cs-sign { z-index: 6; bottom: 37%; }
 .card.cs .cs-reveal { z-index: 7; }
-.card.cs .cs-depth { z-index: 0; }
+.card.cs .cs-depth { z-index: 0; --rin: 3.2cqw; }
+/* 抽卡画窗里平面插画的取景是 50% 22%，各层跟它对齐，不然人物会叠出重影 */
+.card.cs .cs-depth .cs-l { background-position: 50% 22%; -webkit-mask-position: 50% 22%; mask-position: 50% 22%; }
+/* 厚框金属卡的卡背：整块金属（金：拉丝金；黑：哑光烫黑）。卡背放到加厚的侧边后面，侧边不再挡住它。
+   层次：金属底色 → 很淡的几何暗纹 / 星图线 → 原来的星盘压纹（换成烫印色）→ 外圈防伪微缩字 → 随倾斜扫过的柔光 */
+.card.cs.b-thick .card-back { transform: rotateY(180deg) translateZ(9.8px); }
+.card.cs .metal-back { color: rgba(74, 46, 8, .5); border-color: rgba(255, 244, 214, .45); background: var(--cs-metal);
+  box-shadow: inset 0 0 0 1px rgba(255, 250, 230, .35), inset 0 0 0 4px rgba(90, 60, 14, .12), 0 24px 42px -14px rgba(0, 0, 0, .65); }
+.card.cs.t-secret .metal-back { color: rgba(226, 194, 126, .42); border-color: rgba(226, 194, 126, .32); background: var(--cs-metal);
+  box-shadow: inset 0 0 0 1px rgba(226, 194, 126, .18), inset 0 0 22px rgba(0, 0, 0, .45), 0 24px 42px -14px rgba(0, 0, 0, .7); }
+.metal-back :is(.mb-tex, .mb-sheen) { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; }
+.metal-back .mb-tex { background: rgba(92, 58, 12, .3); -webkit-mask: var(--tex); mask: var(--tex); }
+.t-secret .metal-back .mb-tex { background: rgba(255, 244, 222, .075); }
+/* 金：细密竖拉丝，柔和地压在金色上（叠加模式，不是一条条色块）；黑卡是哑光，不拉丝 */
+.metal-back .mb-brush { position: absolute; inset: 0; pointer-events: none; background: var(--brush-tex); mix-blend-mode: overlay; opacity: .5; }
+.t-secret .metal-back .mb-brush { display: none; }
+/* 柔和扫光：一道很宽的渐变，没有硬边；卡往右转，光往左走（卡背是反过来的，所以方向取正） */
+.metal-back .mb-sheen { z-index: 4; mix-blend-mode: soft-light;
+  background: linear-gradient(105deg, transparent calc(50% + var(--nx) * 55% - 34%), rgba(255, 250, 235, .85) calc(50% + var(--nx) * 55%), transparent calc(50% + var(--nx) * 55% + 34%)); }
+.t-secret .metal-back .mb-sheen { mix-blend-mode: screen; opacity: .16; }
+.metal-back .cs-micro { display: block; --mt: 3.3cqw; --mc: 7cqw; }
+.metal-back .card-back-guilloche { z-index: 1; }
+.metal-back :is(.card-back-top, .card-back-sub) { z-index: 2; color: rgba(66, 40, 6, .62); }
+.t-secret .metal-back :is(.card-back-top, .card-back-sub) { color: rgba(226, 194, 126, .55); }
+.metal-back .card-back-crest { z-index: 2; border-color: rgba(255, 246, 220, .7); }
+.t-secret .metal-back .card-back-crest { border-color: rgba(226, 194, 126, .5); }
+
 /* 普通：哑光纸面，没有反光（逆闪 / 棱镜异画例外，照旧） */
 .card.cs.t-common:not(.variant-reverse):not(.variant-prism) :is(.foil-holo, .foil-glare) { display: none; }
 .card.cs.t-common .foil-clearcoat { background: none; }
@@ -155,7 +211,7 @@
 /* 全金属：铭牌也换成金属感的深色 */
 .card.cs.b-metal .card-inner-bevel { border-color: rgba(255, 255, 255, .5); }
 /* 厚框金属卡：侧边变厚、是实心金属；外框内沿是一道斜面倒角，倾斜时倒角上闪过锐利亮线 */
-.card.cs.b-thick .card-edge { background: var(--cs-metal); filter: brightness(.7); }
+.card.cs.b-thick .card-edge { background: linear-gradient(rgba(0, 0, 0, .3), rgba(0, 0, 0, .3)), var(--cs-metal); }
 .card.cs.b-thick .card-edge:nth-child(1) { transform: translateZ(-3px); }
 .card.cs.b-thick .card-edge:nth-child(2) { transform: translateZ(-6px); }
 .card.cs.b-thick .card-edge:nth-child(3) { transform: translateZ(-9px); }
@@ -181,27 +237,31 @@
 .hall-card.cs.b-thick.t-ultra, .ins-card.cs.b-thick.t-ultra { --edge: #9a7432; }
 .hall-card.cs.b-thick.t-secret, .ins-card.cs.b-thick.t-secret { --edge: #2a2622; }
 /* 厚框金属卡：画窗内沿是一道实心斜面（亮边在左上、暗边在右下），比薄卡宽得多 */
-.cs.b-thick :is(.hc-art, .ins-art) { box-shadow:
-  inset 0 0 0 1px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .4),
-  -1px -1px 0 2px rgba(255, 255, 255, .35), 1px 1px 0 2px rgba(0, 0, 0, .35),
-  -2px -2px 0 4px rgba(255, 255, 255, .12), 2px 2px 0 4px rgba(0, 0, 0, .18); }
-.cs.locked :is(.cs-holo, .cs-prism, .cs-dust, .cs-sign, .cs-depth, .cs-pop) { display: none; }
+/* 画窗：overflow:hidden + 同样圆角的 clip-path 双保险（iPhone 上 3D 变换里只靠 overflow 有时裁不住） */
+.ins-card.cs .ins-art { clip-path: inset(0 round var(--rin)); -webkit-clip-path: inset(0 round var(--rin)); }
+/* 只用内阴影：画窗外面不再画任何东西，斜着看也不会在画框上多出一道灰边 */
+.cs.b-thick :is(.hc-art, .ins-art)::after { content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .55), inset 2px 2px 0 1px rgba(0, 0, 0, .38), inset -2px -2px 0 1px rgba(255, 255, 255, .22),
+    inset 4px 4px 6px rgba(0, 0, 0, .25); }
+.cs.locked :is(.cs-holo, .cs-prism, .cs-dust, .cs-sign, .cs-depth) { display: none; }
 .hall-card.cs .cs-sign { bottom: calc(var(--bb, 0px) + 9%); width: 56%; }
 .ins-card.cs .cs-sign { bottom: calc(var(--bb, 0px) + 21%); }
-.ins-card.cs :is(.cs-depth, .cs-pop) { opacity: var(--pv, 1); }
-.ins-card.cs .cs-pop { inset: var(--bw, 0px) var(--bw, 0px) var(--bb, 0px); border-radius: var(--rin); }
+.ins-card.cs .cs-depth { opacity: var(--pv, 1); }
 .ins-card.cs .ins-plate { z-index: 3; }
 .ins-card .ins-gl { z-index: 8; }
 /* 有 WebGL 时：CSS 光层随飞行进度淡出，WebGL 淡入（起飞那一刻和列表里那张一模一样） */
 .ins-card.cs.gl-on .ins-front :is(.cs-brush, .cs-holo, .cs-prism, .cs-glint, .cs-dust) { opacity: calc((1 - var(--pv, 1)) * .8); }
-.ins-card.cs.exploding :is(.cs-depth, .cs-pop, .cs-sign) { display: none; }
+.ins-card.cs.exploding :is(.cs-depth, .cs-sign) { display: none; }
 .ins-card.cs :is(.hc-rarity, .hc-count, .ins-pill) { z-index: 3; }
 /* 展馆列表轻量版：竖拉丝直接印在外框的金属底色里（外框本来就只露出画窗外的一圈，不用再叠一层加遮罩）；
    中间那张才有会动的锐利高光和光栅，两边的卡只留材质、拉丝和一层静止的彩光 */
-.hall-card.cs:not(.t-common), .ins-card.cs:not(.t-common) { --metal: var(--brush-tex), var(--cs-metal); }
+.hall-card.cs:not(.t-common):not(.t-secret), .ins-card.cs:not(.t-common):not(.t-secret) { --metal: var(--brush-tex), var(--cs-metal); }
 .hall-card.cs:not(.b-metal) .cs-brush, .ins-card.cs:not(.b-metal) .ins-front .cs-brush { display: none; }
 .hall-card.cs:not(.near) :is(.cs-glint, .cs-dust, .cs-holo, .cs-brush) { display: none; }
 .hall-card.cs:not(.near) .cs-prism { -webkit-mask: none; mask: none; mix-blend-mode: overlay; opacity: .3; }
 .hall-card.near :is(.cs-glint, .cs-holo, .cs-dust, .cs-brush, .cs-prism) { transition: opacity .25s; }
 .hall-moving .hall-card.near :is(.cs-glint, .cs-holo, .cs-dust, .cs-brush) { opacity: 0; transition: none; }
+/* 外框底纹、微缩字、画窗倒角：轮盘里只给停在中间的那张（滑动时先收起），省得每帧跟着尺寸重画 */
+.hall-card.cs:not(.near) :is(.cs-tex, .cs-micro), .hall-card.cs.b-thick:not(.near) .hc-art::after,
+.hall-moving .hall-card.near :is(.cs-tex, .cs-micro), .hall-moving .hall-card.cs.b-thick .hc-art::after { display: none; }
 .hall-moving .hall-card.near .cs-prism { -webkit-mask: none; mask: none; mix-blend-mode: overlay; opacity: .3; transition: none; }

@@ -59,16 +59,39 @@ export function depthHtml(def) {
     `</span>`
   );
 }
-export function popHtml(def) {
-  const t = tierOf(def);
-  if (t.depth < 5 || !def.layers || !def.cardArt) return '';
-  const mask = url(def.layers.mask);
-  return `<span class="cs-pop" aria-hidden="true"><i class="cs-l cs-char" style="background-image:${url(def.cardArt)};-webkit-mask-image:${mask};mask-image:${mask}"></i></span>`;
+// 以前 3D 款的人物会探出画框，但它在 iPhone 上和卡框各转各的、会错位，现在所有层都收在画窗里，这里不再输出
+export function popHtml() { return ''; }
+
+// 防伪微缩字：沿外框一圈很淡的小字（NOVA · SOULDRAW · 编号），像钞票 / 证件上的防伪印刷。
+// 字是一张小 SVG 贴图，横排一张、竖排一张，沿四条边平铺；颜色按外框材质（金框印深棕、黑框印暗金、银框印深灰）。
+const MICRO_INK = { rare: '#262a33', holo: '#262a33', ultra: '#3a2406', secret: '#f0d08a' };
+const microCache = new Map();
+function microTiles(def) {
+  const ink = MICRO_INK[def.rarity];
+  if (!ink) return null;
+  const no = String(def.serial || def.id || '').split('/')[0];
+  const text = `NOVA · SOULDRAW · No.${no} · `.toUpperCase();
+  const key = `${ink}|${text}`;
+  if (microCache.has(key)) return microCache.get(key);
+  const W = Math.round(text.length * 7.4);
+  const t = `font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" font-weight="700" fill="${ink}" textLength="${W}" lengthAdjust="spacingAndGlyphs"`;
+  const enc = (svg) => `url('data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}')`;
+  const v = {
+    h: enc(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="14"><text x="0" y="10.6" ${t}>${text.replace(/&/g, '&amp;')}</text></svg>`),
+    v: enc(`<svg xmlns="http://www.w3.org/2000/svg" width="14" height="${W}"><text transform="translate(3.4 0) rotate(90)" x="0" y="0" ${t}>${text.replace(/&/g, '&amp;')}</text></svg>`),
+  };
+  microCache.set(key, v);
+  return v;
 }
 
-// 叠在卡面上的光：竖拉丝、全息光栅、炫彩棱镜、锐利高光、碎钻（轻量版用 CSS 画，完整版由 WebGL 接替）
-export function surfaceHtml() {
-  return '<i class="cs-brush" aria-hidden="true"></i><i class="cs-holo" aria-hidden="true"></i><i class="cs-prism" aria-hidden="true"></i><i class="cs-glint" aria-hidden="true"></i><i class="cs-dust" aria-hidden="true"></i>';
+// 叠在卡面上的光：竖拉丝、全息光栅、炫彩棱镜、柔和扫光、碎钻（轻量版用 CSS 画，完整版由 WebGL 接替）；
+// 外框上再叠一层很淡的底纹（细密几何暗纹 + 星图线）和一圈防伪微缩字
+export function microHtml(def) {
+  const m = def ? microTiles(def) : null;
+  return m ? `<i class="cs-micro" aria-hidden="true" style="--mh:${m.h};--mv:${m.v}"><b></b><b></b><b></b><b></b></i>` : '';
+}
+export function surfaceHtml(def) {
+  return '<i class="cs-tex" aria-hidden="true"></i>' + microHtml(def) + '<i class="cs-brush" aria-hidden="true"></i><i class="cs-holo" aria-hidden="true"></i><i class="cs-prism" aria-hidden="true"></i><i class="cs-glint" aria-hidden="true"></i><i class="cs-dust" aria-hidden="true"></i>';
 }
 
 /* 签名：每个字母一段路径，按顺序描边写出来、再填上烫金；倾斜时一道亮光只在签名笔画里扫过。

@@ -85,6 +85,11 @@ html:not([data-nova-view='pull']) .stage,
 html:not([data-nova-view='pull']) .console-dock,
 html:not([data-nova-view='pull']) .gesture-hint,
 html:not([data-nova-view='pull']) .pull-banner { visibility: hidden; }
+/* 界面切换：只动 transform / opacity，0.38 秒 ease-out */
+html.nv-enter[data-nova-view='hall'] .hall-view,
+html.nv-enter[data-nova-view='home'] .home-view,
+html.nv-enter[data-nova-view='pull'] :is(.stage, .console-dock) { animation: nv-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards; will-change: transform, opacity; }
+@keyframes nv-in { from { opacity: 0; transform: translateY(14px) scale(0.985); } }
 
 .nova-view {
   position: fixed;
@@ -698,7 +703,7 @@ html[data-studio-light='day'] .hall-card.locked .hc-art { background: repeating-
 }
 .hall-inspect[hidden] { display: none; }
 html[data-studio-light='day'] .hall-inspect::before { background: radial-gradient(60% 55% at 50% 50%, rgba(255, 255, 255, 0.1), rgba(60, 50, 100, 0.28)); }
-.ins-wrap { position: absolute; left: 0; top: 0; perspective: 1400px; transform-origin: 50% 50%; will-change: transform; }
+.ins-wrap { position: absolute; left: 0; top: 0; perspective: 1400px; transform-origin: 50% 50%; }
 .ins-card {
   --fx: 50%; --bx: 50%; --gy: 50%; --fa: 0.2; --ba: 0.2; --foil: 50%; --kc: 1;
   position: absolute;

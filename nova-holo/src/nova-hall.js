@@ -76,9 +76,9 @@ void main(){
   t += (vec2(vn(px * .7 + 11.), vn(px * .7 + 23.)) - .5) * .018;
   vec3 n = normalize(uN + uTx * t.x + uTy * t.y);
   vec3 r = reflect(-V, n);
-  // 灯带在卡外两侧（正放时看不到），卡一倾斜，它的倒影就斜着扫过卡面：细、锐、对比强
+  // 灯带在卡外两侧（正放时看不到），卡一倾斜，它的倒影就斜着扫过卡面：一道柔和的渐变扫光（没有硬边）
   float sv = dot(r.xy, BD);
-  float band = exp(-pow((sv - .27) / .03, 2.)) + .8 * exp(-pow((sv + .29) / .03, 2.));
+  float band = .42 * (exp(-pow((sv - .27) / .075, 2.)) + .8 * exp(-pow((sv + .29) / .075, 2.)));
   float wide = exp(-pow((sv - .27) / .16, 2.)) + .8 * exp(-pow((sv + .29) / .16, 2.));
   float F = .04 + .96 * pow(1. - max(dot(n, V), 0.), 5.);
   // 覆膜清漆：很淡，亮处略微发白；普通卡是哑光纸，几乎不反光
@@ -87,11 +87,11 @@ void main(){
   if (metal > .01) {
     float cj = h1(vec2(floor(px.x * 1.15), 3.7)), ck = h1(vec2(floor(px.x * .35), 9.1));
     float sx = r.x + (cj - .5) * .05 + (ck - .5) * .025;
-    float w = mix(.05, .02, uGloss);
+    float w = mix(.11, .08, uGloss);
     float mb = exp(-pow((sx - .3) / w, 2.)) + .85 * exp(-pow((sx + .3) / w, 2.));
-    float mw = exp(-pow((sx - .3) / .14, 2.)) + .85 * exp(-pow((sx + .3) / .14, 2.));
-    float streak = .45 + .55 * cj;
-    spec += uTint * metal * (mb * mix(.7, 1.9, uGloss) * streak + mw * .07 + .035 * streak);
+    float mw = exp(-pow((sx - .3) / .2, 2.)) + .85 * exp(-pow((sx + .3) / .2, 2.));
+    float streak = .7 + .3 * cj;
+    spec += uTint * metal * (mb * mix(.35, .8, uGloss) * streak + mw * .1 + .03 * streak);
   }
   // 倒角上的细亮线：只有斜面（外框内沿、卡边倒角、凸字）才对得上灯，很锐
   vec3 L = normalize(uL1 - P), H = normalize(L + V);
@@ -199,7 +199,7 @@ const LOOK = {
   rare: { tint: [0.92, 0.95, 1.0], gloss: 0.6, brush: 1, pat: 0, frame: 0, plate: 0, bg: 0, holoK: 0, matte: 0, metal: 1 },
   holo: { tint: [0.9, 0.92, 0.97], gloss: 0.65, brush: 1, pat: 1, frame: 0.95, plate: 0.35, bg: 0.6, holoK: 0.9, matte: 0, metal: 1 },
   ultra: { tint: [1.0, 0.8, 0.45], gloss: 0.85, brush: 1, pat: 1, frame: 0.3, plate: 0.45, bg: 1, holoK: 0.85, matte: 0, metal: 1 },
-  secret: { tint: [1.0, 0.8, 0.45], gloss: 0.8, brush: 1, pat: 2, frame: 1, plate: 0.5, bg: 0.3, holoK: 1, matte: 0, metal: 1 },
+  secret: { tint: [1.0, 0.8, 0.45], gloss: 0.8, brush: 1, pat: 2, frame: 1, plate: 0.5, bg: 0.3, holoK: 1, matte: 0.35, metal: 1 },
 };
 const lookOf = (def) => LOOK[def.rarity] || LOOK.common;
 const bodyDims = (def) => BODIES[bodyOf(def)];
@@ -633,7 +633,7 @@ function build() {
     el.dataset.i = i;
     el.innerHTML = `
       <span class="hc-art"><img src="${esc(artOf(def))}" alt="" draggable="false"></span>
-      <span class="hc-sheen"></span>${slabParts(def)}${surfaceHtml()}${def.rarity === 'common' ? '' : signHtml(def)}
+      <span class="hc-sheen"></span>${slabParts(def)}${surfaceHtml(def)}${def.rarity === 'common' ? '' : signHtml(def)}
       <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
       <span class="hc-count"></span>`;
     world.append(el);
@@ -832,7 +832,7 @@ function faceFront(def, total) {
     <span class="ins-art">
       <span class="ins-art-bg" style="${locked ? '' : `background:${def.windowBg}`}"></span>
       <img src="${esc(artOf(def))}" alt="" draggable="false">${locked ? '' : depthHtml(def)}
-    </span>${locked ? '' : popHtml(def)}${surfaceHtml()}${locked ? '' : signHtml(def)}
+    </span>${locked ? '' : popHtml(def)}${surfaceHtml(def)}${locked ? '' : signHtml(def)}
     <span class="hc-sheen"></span>${slabParts(def)}
     <span class="ins-foil"></span><span class="ins-glare"></span>
     <span class="hc-rarity">${RARITY_CN[def.rarity]}</span>
@@ -912,8 +912,8 @@ function cardScreenRect(i) {
 /* 飞行：一个进度 p 同时决定位置、大小、外观和背景明暗。
    p = 0 时这张卡和轮盘里那张逐像素一致，p = 1 时是检视的样子；
    所以起飞与落地都不需要交叉淡化，外观随位移一路连续变化。 */
-const OPEN_MS = 560;
-const CLOSE_MS = 500;
+const OPEN_MS = 420;
+const CLOSE_MS = 350;
 const easeOutCubic = (k) => 1 - (1 - k) ** 3;
 
 function flyTo(to, dur, ease) {
@@ -934,12 +934,18 @@ function applyLook() {
   const aw = c.lw * scale;
   const ah = c.lh * scale;
   const w = lerp(aw, R.w, p);
-  const h = lerp(ah, R.h, p);
   const cx = lerp(ax, R.cx, p);
   const cy = lerp(ay, R.cy, p);
-  wrap.style.width = `${w.toFixed(2)}px`;
-  wrap.style.height = `${h.toFixed(2)}px`;
-  wrap.style.transform = `translate(${(cx - w / 2).toFixed(2)}px, ${(cy - h / 2).toFixed(2)}px) rotate(${lerp(c.lrot, 0, p).toFixed(3)}deg)`;
+  // 共享元素飞行：放大层始终是检视时的尺寸，大小只用 scale 变（不逐帧改 width / height，不触发重排）；
+  // 下面所有以像素计的量都除以 k，这样屏幕上看到的尺寸和以前逐像素一样，p = 0 时与轮盘里那张完全重合
+  const k = w / R.w;
+  const wk = `${R.w.toFixed(2)}px`, hk = `${R.h.toFixed(2)}px`;
+  if (wrap.style.width !== wk) wrap.style.width = wk;
+  if (wrap.style.height !== hk) wrap.style.height = hk;
+  wrap.style.transform = `translate(${(cx - R.w / 2).toFixed(2)}px, ${(cy - R.h / 2).toFixed(2)}px) rotate(${lerp(c.lrot, 0, p).toFixed(3)}deg) scale(${k.toFixed(5)})`;
+  // 飞行中才提升成独立图层；停稳后撤掉，让浏览器按最终大小重新栅格化（文字不发虚）
+  const wc = p > 0.001 && p < 0.999 ? 'transform' : 'auto';
+  if (wrap.style.willChange !== wc) wrap.style.willChange = wc;
 
   const vmin = Math.min(innerWidth, innerHeight);
   const k1 = clamp(vmin * 0.026, 12, 17) / 22; // 检视时角标的缩放
@@ -951,14 +957,14 @@ function applyLook() {
   const ss = lerp(-12 * scale, -14, p);
   const sa = day ? lerp(0.16 + 0.2 * f, 0.3, p) : lerp(0.3 + 0.26 * f, 0.55, p);
   const st = card.style;
-  st.setProperty('--kc', lerp(scale, k1, p).toFixed(4));
+  st.setProperty('--kc', (lerp(scale, k1, p) / k).toFixed(4));
   // 卡面底纹按「世界单位」排版再整体缩放：起飞时与轮盘里的条纹完全对齐，放大后像同一张卡被拿近
-  st.setProperty('--bgk', (w / c.lw).toFixed(5));
+  st.setProperty('--bgk', (R.w / c.lw).toFixed(5));
   const B = bodyDims(CARD_POOL[insp.i]);
-  st.setProperty('--bw', `${lerp(c.lbw * scale, R.w * B.bw, p).toFixed(2)}px`);
-  st.setProperty('--T', `${(R.w * B.T * smoothstep(0, 1, p)).toFixed(2)}px`);
-  st.setProperty('--rad', `${lerp(c.lrad * scale, clamp(R.w * 0.045, 18, 30), p).toFixed(2)}px`);
-  st.setProperty('--shadow', `0 ${sy.toFixed(1)}px ${sb.toFixed(1)}px ${ss.toFixed(1)}px ${day ? `rgba(15,23,42,${sa.toFixed(3)})` : `rgba(8,5,25,${sa.toFixed(3)})`}`);
+  st.setProperty('--bw', `${(lerp(c.lbw * scale, R.w * B.bw, p) / k).toFixed(2)}px`);
+  st.setProperty('--T', `${((R.w * B.T * smoothstep(0, 1, p)) / k).toFixed(2)}px`);
+  st.setProperty('--rad', `${(lerp(c.lrad * scale, clamp(R.w * 0.045, 18, 30), p) / k).toFixed(2)}px`);
+  st.setProperty('--shadow', `0 ${(sy / k).toFixed(1)}px ${(sb / k).toFixed(1)}px ${(ss / k).toFixed(1)}px ${day ? `rgba(15,23,42,${sa.toFixed(3)})` : `rgba(8,5,25,${sa.toFixed(3)})`}`);
   st.setProperty('--bright', lerp(c.lbright, 1, p).toFixed(3));
   st.setProperty('--sheen-op', (c.lsheen * (1 - p)).toFixed(3));
   st.setProperty('--sheen-x', `${c.lsheenX.toFixed(1)}%`);
@@ -967,7 +973,7 @@ function applyLook() {
   st.setProperty('--pv', p.toFixed(3));
   st.setProperty('--pill-op', clamp(1 - p * 1.6).toFixed(3));
   st.setProperty('--plate-op', smoothstep(0.3, 1, p).toFixed(3));
-  st.setProperty('--plate-y', `${((1 - p) * 16).toFixed(1)}px`);
+  st.setProperty('--plate-y', `${(((1 - p) * 16) / k).toFixed(1)}px`);
   // 拆解按钮：宽屏放在卡片右下方，窄屏放在卡片正下方
   const xb = layer.querySelector('.ins-explode');
   const side = (innerWidth - R.w) / 2 > 96;
@@ -977,9 +983,9 @@ function applyLook() {
   xb.style.pointerEvents = p > 0.9 && !insp.closing ? 'auto' : 'none';
   // 背景和轮盘的明暗也跟着同一个进度走
   layer.style.setProperty('--bd', p.toFixed(3));
-  const dim = lerp(1, 0.22, p).toFixed(3);
-  const fil = p > 0.001 ? `blur(${(2 * p).toFixed(2)}px) saturate(${lerp(1, 0.7, p).toFixed(3)})` : '';
-  for (const el of dimmed()) { el.style.opacity = dim; el.style.filter = fil; }
+  // 轮盘和背景只淡出（opacity），不再逐帧改模糊滤镜（很贵，手机上会掉帧）
+  const dim = lerp(1, 0.18, p).toFixed(3);
+  for (const el of dimmed()) el.style.opacity = dim;
 }
 
 const dimmed = () => [world, info, root.querySelector('.hall-head')];
@@ -1167,7 +1173,7 @@ function startCloseFlight() {
   insp.exploded = false;
   root.querySelector('#hallInspect .ins-explode').classList.remove('on');
   root.querySelector('#hallInspect .ins-hint').classList.add('gone');
-  flyTo(0, CLOSE_MS, easeInOutCubic);
+  flyTo(0, CLOSE_MS, easeOutCubic); // 缩回原位：先快后慢，轻轻落回轮盘
   wakeInspect();
 }
 
