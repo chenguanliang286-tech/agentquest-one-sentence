@@ -22,13 +22,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fog); 
   background: linear-gradient(to top, var(--sky-top) 0%, rgb(50, 58, 112) 22%, rgb(30, 34, 74) 60%, rgb(16, 18, 42) 100%); }
 .tw-skyline { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 
+/* 雾带（视差 0.45）和背景楼（视差 0.6）：都只用 transform 移动 */
+.tw-fogband { position: absolute; left: 0; top: 0; width: 100%; height: 240px; transform-origin: 0 0; pointer-events: none; will-change: transform;
+  background: linear-gradient(to bottom, transparent 0%, rgba(67, 82, 124, 0.6) 55%, var(--fog) 100%); }
+.tw-bgcity { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; will-change: transform; }
+.tw-sky { will-change: transform; }
+
 /* 街区 */
 .tw-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
-.tw-world.moving { will-change: transform; }
+.tw-world.moving, .tw-world.moving .tw-obj { will-change: transform; }
 .tw-ground { position: absolute; display: block; }
 .tw-obj { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .tw-obj > img, .tw-obj > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 .tw-flip > img { transform: scaleX(-1); }
+/* 喷泉粒子画布每帧都在画：单独一层，不连累整个街区重绘 */
+.tw-fx { will-change: transform; transform: translateZ(0); }
 
 /* 建筑：窗户和店面的灯光层慢慢呼吸；点中时轻微高亮 */
 .tw-lit { opacity: 0.35; animation: tw-breath var(--dur, 8s) ease-in-out var(--delay, 0s) infinite alternate; }

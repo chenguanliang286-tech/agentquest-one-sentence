@@ -26,16 +26,28 @@ const SHOPS = {
   conbini: { name: 'ほしマート', kind: '便利店', floors: 1, res: ['Blaze'] },
 };
 // 2×2 地块。高的放后排（i+j 小），1 层便利店在路口最前；三栋同款 4 层楼分在三个街区，互不相邻
+// 地图最后两条边会渐隐进雾里，所以地块离开那两条边至少两格
 const LOTS = [
-  { i: 4, j: 0, b: 'concrete_cafe' }, { i: 0, j: 4, b: 'cake_tower' }, { i: 4, j: 2 }, { i: 2, j: 4 }, { i: 4, j: 4, b: 'dessert' },
-  { i: 10, j: 0 }, { i: 10, j: 2, b: 'conbini_tower' }, { i: 10, j: 4, b: 'bookshop' }, { i: 12, j: 4 },
-  { i: 2, j: 10 }, { i: 4, j: 10, b: 'whitetile_flower' }, { i: 4, j: 12 }, { i: 4, j: 14, b: 'flower' },
+  { i: 4, j: 2, b: 'concrete_cafe' }, { i: 2, j: 4, b: 'cake_tower' }, { i: 4, j: 4, b: 'dessert' },
+  { i: 10, j: 2, b: 'conbini_tower' }, { i: 10, j: 4, b: 'bookshop' }, { i: 12, j: 2 }, { i: 12, j: 4 },
+  { i: 2, j: 10 }, { i: 4, j: 10, b: 'whitetile_flower' }, { i: 4, j: 12 }, { i: 2, j: 12 }, { i: 4, j: 14, b: 'flower' },
   { i: 10, j: 10, b: 'conbini' },
 ];
 const FOUNTAIN_AT = { i: 14, j: 14 };
 
 // 道具尺寸（世界单位，宽）
 const PROP_W = { tree: 104, lamp: 34, vending: 40, bikes: 96, fountain: 210 };
+
+// ---------- 2.5D 纵深参数 ----------
+// 每层的视差倍数（拖动时相对地面的速度）和缩放跟随度（1 = 和地面一样缩放）
+const LAYERS = {
+  sky: { k: 0.3, z: 0.35 },
+  fog: { k: 0.45, z: 0.5 },
+  bg: { k: 0.6, z: 0.65 },
+};
+const LEAN_PER_FLOOR = 0.0075;  // 楼顶比楼底多偏移：每层 0.75%，6 层楼 4.5%，1 层便利店 0.75%
+const PROP_FLOORS = { tree: 1.4, lamp: 1.4, vending: 0.6, bikes: 0.3, fountain: 0.4 }; // 道具按「相当于几层楼高」算
+const POP_ZOOM = 0.035;         // 楼和道具比地面多放大的指数：放大一倍约多 2.5%
 
 // 行道树和路灯沿人行道靠路缘交替摆
 function streetProps() {
@@ -65,6 +77,10 @@ const $town = document.getElementById('town');
 const $world = $town.querySelector('.tw-world');
 const $sky = $town.querySelector('.tw-sky');
 const $skyImg = $town.querySelector('.tw-skyline');
+// 远景层（天际线 → 雾带 → 背景楼 → 地面），插在街区前面的 DOM 顺序里
+const $fog = Object.assign(document.createElement('div'), { className: 'tw-fogband' });
+const $bg = Object.assign(document.createElement('div'), { className: 'tw-bgcity' });
+$town.insertBefore($fog, $world); $town.insertBefore($bg, $world);
 const $panel = document.querySelector('.tw-panel');
 const $loading = document.querySelector('.tw-loading');
 
@@ -85,6 +101,7 @@ async function boot() {
   $skyImg.src = IMG.skyline.src;
 
   const props = streetProps();
+  drawBackCity();
   drawGround(props);
   placeBuildings();
   placeProps(props);
@@ -239,17 +256,57 @@ function drawGround(props) {
   }
   g.restore();
 
-  // 9) 地图边缘渐隐到雾里
+  // 9) 地图边缘渐隐成透明：后面是雾带和背景楼（远处两条边），前面是雾色底。
+  //    不再用雾色盖边——那样菱形最上面的角会以「一块颜色」凸出来
   grid();
-  const fog = META.skyline.fog;
+  g.save(); g.globalCompositeOperation = 'destination-out';
   const fade = (x0, y0, x1, y1) => {
     const lg = g.createLinearGradient(x0, y0, x1, y1);
-    lg.addColorStop(0, `rgba(${fog},1)`); lg.addColorStop(0.45, `rgba(${fog},.55)`); lg.addColorStop(1, `rgba(${fog},0)`);
+    lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(0.5, 'rgba(0,0,0,.6)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = lg; g.fillRect(0, 0, N, N);
   };
-  fade(0, 0, 3.2, 0); fade(0, 0, 0, 3.2); fade(N, 0, N - 3.2, 0); fade(0, N, 0, N - 3.2);
+  fade(0, 0, 2.2, 0); fade(0, 0, 0, 2.2); fade(N, 0, N - 3.2, 0); fade(0, N, 0, N - 3.2);
+  g.restore();
 
   $world.appendChild(cv);
+}
+
+// 背景楼：用现有的楼素材，缩小、蒙上雾，画成一整张画布（一层，只做一次）
+function drawBackCity() {
+  const names = ['concrete_cafe', 'cake_tower', 'bookshop', 'dessert', 'flower', 'whitetile_flower', 'conbini_tower'];
+  const X0 = -1500, X1 = 1500, Y0 = -190, Y1 = 60, R = 0.7;   // 远景本来就是雾里的虚影：只画看得到的宽度，0.7 倍分辨率
+  const cv = document.createElement('canvas');
+  cv.width = (X1 - X0) * R; cv.height = (Y1 - Y0) * R;
+  const g = cv.getContext('2d');
+  g.setTransform(R, 0, 0, R, -X0 * R, -Y0 * R);
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const row = (scale, base, gap, alpha, haze) => {
+    g.save(); g.globalAlpha = alpha;
+    for (let x = X0 + rnd() * gap; x < X1; x += gap * (0.75 + rnd() * 0.5)) {
+      const n = names[Math.floor(rnd() * names.length)], im = IMG[n];
+      const w = im.width * scale * (0.85 + rnd() * 0.3), h = w * im.height / im.width;
+      if (Math.abs(x) < 210 && base > 0) continue;   // 地图最远角正后方留给天际线
+      g.drawImage(im, x - w / 2, base + rnd() * 18 - h, w, h);
+    }
+    g.restore();
+    // 罩一层雾（只罩在楼上）
+    g.save(); g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = `rgba(${META.skyline.fog},${haze})`; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); g.restore();
+  };
+  row(0.11, -40, 80, 0.85, 0.74);   // 远排：小、雾重
+  row(0.15, 0, 104, 0.95, 0.6);     // 近排
+  // 越往下雾越浓，底部完全化进雾带
+  g.save(); g.globalCompositeOperation = 'source-atop';
+  const hz = g.createLinearGradient(0, Y0, 0, Y1);
+  hz.addColorStop(0, `rgba(${META.skyline.fog},.15)`); hz.addColorStop(0.6, `rgba(${META.skyline.fog},.55)`); hz.addColorStop(1, `rgba(${META.skyline.fog},.9)`);
+  g.fillStyle = hz; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); g.restore();
+  g.save(); g.globalCompositeOperation = 'destination-out';
+  const fo = g.createLinearGradient(0, -20, 0, Y1);
+  fo.addColorStop(0, 'rgba(0,0,0,0)'); fo.addColorStop(1, 'rgba(0,0,0,1)');
+  g.fillStyle = fo; g.fillRect(X0, -20, X1 - X0, Y1 + 20); g.restore();
+  cv.style.cssText = `display:block;width:${X1 - X0}px;height:${Y1 - Y0}px`;
+  $bg.appendChild(cv);
+  BG.cv = cv; BG.x0 = X0; BG.y0 = Y0; BG.y1 = Y1;
 }
 
 function noiseTile() {
@@ -293,13 +350,15 @@ function herringbone(g, pathFn) {
 // =====================================================================
 // 立体物件
 // =====================================================================
-function makeObj({ src, left, top, w, h, fp, cls = '' }) {
+// bx, by：物件底部钉在地面上的那个点（世界坐标）；lean：楼顶比楼底多偏移的比例（高楼大、矮楼小）
+function makeObj({ src, left, top, w, h, fp, cls = '', bx, by, lean = 0 }) {
   const el = document.createElement('div');
   el.className = 'tw-obj ' + cls;
   el.style.width = w + 'px'; el.style.height = h + 'px';
+  el.style.transformOrigin = `${bx - left}px ${by - top}px`;   // 所有纵深变形都以楼底为锚点
   el.style.transform = `translate(${left}px,${top}px)`;
   if (src) { const im = src instanceof HTMLCanvasElement ? src : Object.assign(new Image(), { src: src.src, draggable: false, alt: '' }); el.appendChild(im); }
-  const o = { el, left, top, w, h, fp, depth: fp.i0 + fp.i1 + fp.j0 + fp.j1 };
+  const o = { el, left, top, w, h, fp, bx, by, lean, hb: by - top, zo: 1, c: 0, d: 1, depth: fp.i0 + fp.i1 + fp.j0 + fp.j1 };
   objs.push(o);
   return o;
 }
@@ -314,7 +373,8 @@ function placeBuildings() {
     const bx = c.x, by = c.y + TH * K;              // 地块缩小后的底角
     const left = bx - m.ax * W, top = by - m.ay * H;
     const base = lot.b.startsWith('conbini') ? signedConbini(lot.b) : IMG[lot.b];
-    const o = makeObj({ src: base, left, top, w: W, h: H, cls: 'tw-bld', fp: { i0: lot.i, i1: lot.i + 2, j0: lot.j, j1: lot.j + 2 } });
+    const o = makeObj({ src: base, left, top, w: W, h: H, cls: 'tw-bld', fp: { i0: lot.i, i1: lot.i + 2, j0: lot.j, j1: lot.j + 2 },
+      bx, by, lean: LEAN_PER_FLOOR * SHOPS[lot.b].floors });
     if (IMG[lot.b + '.lit']) {
       const lit = Object.assign(new Image(), { src: IMG[lot.b + '.lit'].src, alt: '', draggable: false });
       lit.className = 'tw-lit';
@@ -341,6 +401,7 @@ function placeProps(props) {
       src: IMG[p.kind], left: c.x - ax * W, top: c.y - m.ay * H, w: W, h: H,
       cls: `tw-prop tw-${p.kind}${p.flip ? ' tw-flip' : ''}${p.kind === 'tree' ? ' tw-sway' : ''}`,
       fp: { i0: p.i - r, i1: p.i + r, j0: p.j - r, j1: p.j + r },
+      bx: c.x, by: c.y, lean: LEAN_PER_FLOOR * PROP_FLOORS[p.kind],
     });
     o.kind = p.kind;
     if (p.kind === 'tree') {
@@ -444,6 +505,7 @@ function startFountain() {
   const cv = document.createElement('canvas');
   cv.width = Math.round(o.w * RES); cv.height = Math.round((o.h + UP) * RES);
   cv.style.cssText = `position:absolute;left:0;top:${-UP}px;width:${o.w}px;height:${o.h + UP}px;pointer-events:none`;
+  cv.className = 'tw-fx';
   o.el.appendChild(cv);
   const g = cv.getContext('2d');
   const sx = (262 / 520) * o.w, sy = (25 / 338) * o.h + UP;            // 喷口
@@ -514,7 +576,10 @@ function startFountain() {
 // =====================================================================
 const V = { s: 0.5, tx: 0, ty: 0, vw: 0, vh: 0, minS: 0.3, maxS: 1.7 };
 const BOUND = { x0: -N * HX * 0.86, x1: N * HX * 0.86, y0: -640, y1: N * TH };
-const SKY_K = 0.3, SKY_ANCHOR_Y = 40;
+const SKY_ANCHOR_Y = 40;
+const FOG_ANCHOR_Y = 30, FOG_H = 240;   // 只留渐变那一段：下面实心的雾和页面底色一样，不用另占一层
+const BG_ANCHOR_Y = 40;
+const BG = { cv: null, x0: 0, y0: 0, y1: 0 };
 let skyOff = { s: 1 }, rafPending = false, idleTimer = 0;
 
 function measure() {
@@ -540,28 +605,67 @@ function setupView() {
   skyOff = { s: V.s };
   apply();
   addEventListener('resize', () => { measure(); clampView(); request(); });
-  window.__town = { V, zoomAt, clampView, apply, tap };   // 调试 / 自动测试用
+  window.__town = { V, zoomAt, clampView, apply, tap, objs };   // 调试 / 自动测试用
 }
 function request() { if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; apply(); }); } }
 function apply() {
-  $world.style.transform = `translate3d(${V.tx}px,${V.ty}px,0) scale(${V.s})`;
-  // 天际线：位移只有街区的 0.3 倍；缩放也只跟一部分
-  const cx = V.vw / 2, cy = V.vh / 2;
-  // 参考位置取「拖到最上面」那一刻：那时天际线底边正好压在地图最远角后面；往下拖时它只跟 0.3 倍
-  const tyTop = Math.max(-BOUND.y0 * V.s, V.vh - BOUND.y1 * V.s);
-  const kx = cx + (V.tx - cx) * SKY_K;
-  const kb = tyTop + SKY_ANCHOR_Y * V.s + (V.ty - tyTop) * SKY_K;
-  const zs = Math.pow(V.s / skyOff.s, 0.35);
-  const skW = (V.vw + 2 * SKY_K * (BOUND.x1 * V.s + V.vw / 2)) * 1.12 * zs;
-  const iw = META.skyline.w, ih = META.skyline.h, k = skW / iw;
-  $sky.style.width = iw + 'px'; $sky.style.height = ih + 'px';
-  $sky.style.transform = `translate3d(${kx - skW / 2}px,${kb - ih * k}px,0) scale(${k})`;
+  const s = V.s, cx = V.vw / 2, cy = V.vh / 2;
+  $world.style.transform = `translate3d(${V.tx}px,${V.ty}px,0) scale(${s})`;
+  // 远景各层：参考位置取「拖到最上面」那一刻（那时各层底边正好藏在地图最远的角后面），
+  // 之后拖动只跟 k 倍；缩放只跟一部分（越远越少）
+  const tyTop = Math.max(-BOUND.y0 * s, V.vh - BOUND.y1 * s);
+  const layer = (L, anchorY) => {
+    const sl = skyOff.s * Math.pow(s / skyOff.s, L.z);
+    return { sl, x: cx + (V.tx - cx) * L.k, y: tyTop + anchorY * s + (V.ty - tyTop) * L.k };
+  };
+  // 天际线（连同上方的天空渐变）
+  {
+    const A = layer(LAYERS.sky, SKY_ANCHOR_Y);
+    const skW = (V.vw + 2 * LAYERS.sky.k * (BOUND.x1 * s + V.vw / 2)) * 1.12 * (A.sl / skyOff.s);
+    const iw = META.skyline.w, ih = META.skyline.h, k = skW / iw;
+    $sky.style.width = iw + 'px'; $sky.style.height = ih + 'px';
+    $sky.style.transform = `translate3d(${A.x - skW / 2}px,${A.y - ih * k}px,0) scale(${k})`;
+    cull($sky, -1e9, A.y);
+  }
+  // 雾带
+  {
+    // 雾带是横向均匀的渐变：只按 0.45 倍上下移动、竖向缩放；宽度就是屏幕宽，图层小
+    const A = layer(LAYERS.fog, FOG_ANCHOR_Y), h = FOG_H, top = A.y - h * 0.8 * A.sl;
+    $fog.style.transform = `translate3d(0,${top}px,0) scale(1,${A.sl})`;
+    cull($fog, top, top + h * A.sl);
+  }
+  // 背景楼
+  if (BG.cv) {
+    const A = layer(LAYERS.bg, BG_ANCHOR_Y);
+    $bg.style.transform = `translate3d(${A.x + BG.x0 * A.sl}px,${A.y + BG.y0 * A.sl}px,0) scale(${A.sl})`;
+    cull($bg, A.y + BG.y0 * A.sl, A.y + BG.y1 * A.sl);
+  }
+  // 楼和道具：底部和地面一起动（钉在地块上）；越往上偏移越多 —— 楼顶的额外位移 =（楼底到屏幕中心的距离）× lean，
+  // 拖动 Δ 时楼顶就比楼底多走 Δ × lean。放大时再以楼底为锚点比地面多放大一点点，像镜头往前推
+  const zo = Math.pow(s / skyOff.s, POP_ZOOM);
+  for (const o of objs) {
+    const sx = V.tx + o.bx * s - cx, sy = V.ty + o.by * s - cy;   // 楼底相对屏幕中心（屏幕像素）
+    const ox = (sx / s) * o.lean, oy = (sy / s) * o.lean * 0.45;  // 楼顶的额外偏移（世界单位）
+    const H = o.hb;
+    o.zo = zo; o.c = -ox / H; o.d = 1 - oy / H;
+    o.el.style.transform = `translate(${o.left}px,${o.top}px) matrix(${zo},0,${(zo * o.c).toFixed(5)},${(zo * o.d).toFixed(5)},0,0)`;
+  }
   // 自行车：缩小时换低清版 + 轻柔化，细辐条不闪
-  const far = V.s * (window.devicePixelRatio || 1) * PROP_W.bikes < 150;
+  const far = s * (window.devicePixelRatio || 1) * PROP_W.bikes < 150;
   if (far !== apply.far) {
     apply.far = far; $world.classList.toggle('far', far);
     const im = bikesObj?.el.querySelector('img'); if (im) im.src = ASSET + (far ? 'bikes.lo.webp' : 'bikes.webp');
   }
+}
+// 远景层滑到地面后面、看得见的部分全被不透明的地面挡住时，直接不显示（省掉整层合成；画面上本来就看不到）
+function inOpaqueGround(sx, sy) {
+  const g = toGrid((sx - V.tx) / V.s, (sy - V.ty) / V.s);
+  return g.i > 2.3 && g.j > 2.3 && g.i < N - 3.3 && g.j < N - 3.3;
+}
+function cull(el, y0, y1) {
+  const a = Math.max(0, y0), b = Math.min(V.vh, y1);
+  const hidden = b <= a || (inOpaqueGround(0, a) && inOpaqueGround(V.vw, a) && inOpaqueGround(0, b) && inOpaqueGround(V.vw, b));
+  if (el.__hidden !== hidden) { el.__hidden = hidden; el.style.visibility = hidden ? 'hidden' : ''; }
 }
 function moving() {
   $world.classList.add('moving');
@@ -574,6 +678,23 @@ function zoomAt(px, py, ns) {
   V.s = ns; V.tx = px - wx * ns; V.ty = py - wy * ns;
   clampView(); moving(); request();
 }
+// 滚轮缩放不一下跳过去：先记目标倍率，每帧往目标靠一点（指数缓动）
+const ZA = { target: 0, px: 0, py: 0, raf: 0, last: 0 };
+function zoomTo(px, py, target) {
+  ZA.target = clamp(target, V.minS, V.maxS); ZA.px = px; ZA.py = py;
+  if (ZA.raf) return;
+  ZA.last = 0;
+  const step = (now) => {
+    const dt = ZA.last ? clamp((now - ZA.last) / 1000, 0, 0.05) : 1 / 60; ZA.last = now;   // 第一帧的时间戳可能早于滚轮事件，不能算出负的步长
+    const k = 1 - Math.exp(-dt * 13);
+    const ns = V.s + (ZA.target - V.s) * k;
+    if (Math.abs(ZA.target - V.s) / V.s < 0.002) { zoomAt(ZA.px, ZA.py, ZA.target); ZA.raf = 0; return; }
+    zoomAt(ZA.px, ZA.py, ns);
+    ZA.raf = requestAnimationFrame(step);
+  };
+  ZA.raf = requestAnimationFrame(step);
+}
+function stopZoomAnim() { cancelAnimationFrame(ZA.raf); ZA.raf = 0; }
 
 // =====================================================================
 // 输入
@@ -585,7 +706,7 @@ function bindInput() {
 
   $town.addEventListener('pointerdown', (e) => {
     $town.setPointerCapture(e.pointerId);
-    cancelAnimationFrame(glide);
+    cancelAnimationFrame(glide); stopZoomAnim();
     ptrs.set(e.pointerId, pt(e));
     if (ptrs.size === 1) { const p = pt(e); start = { ...p, t: performance.now(), moved: false, lx: p.x, ly: p.y }; vel = { x: 0, y: 0 }; }
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: V.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; if (start) start.moved = true; }
@@ -636,7 +757,8 @@ function bindInput() {
     e.preventDefault();
     const p = pt(e);
     const k = e.ctrlKey ? 0.012 : 0.0018;      // 触控板双指捏合会带 ctrlKey
-    zoomAt(p.x, p.y, V.s * Math.exp(-e.deltaY * k));
+    const from = ZA.raf ? ZA.target : V.s;      // 连续滚动时在目标上累加
+    zoomTo(p.x, p.y, from * Math.exp(-e.deltaY * k));
   }, { passive: false });
   // Safari 的手势事件：阻止整页缩放
   for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault());
@@ -652,7 +774,9 @@ let selected = null;
 function tap(x, y) {
   const wx = (x - V.tx) / V.s, wy = (y - V.ty) / V.s;
   const hit = [...blds].sort((a, b) => b.z - a.z).find((o) => {
-    const u = (wx - o.left) / o.w, v = (wy - o.top) / o.h;
+    // 世界点相对楼底 → 反算 matrix(zo,0,zo·c,zo·d)
+    const ry = (wy - o.by) / (o.zo * o.d), rx = (wx - o.bx) / o.zo - o.c * ry;
+    const u = (o.bx + rx - o.left) / o.w, v = (o.by + ry - o.top) / o.h;
     if (u < 0 || v < 0 || u >= 1 || v >= 1) return false;
     if (!o.mask) return true;
     return o.mask.m[(v * o.mask.mh | 0) * o.mask.mw + (u * o.mask.mw | 0)] > 60;
